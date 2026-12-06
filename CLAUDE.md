@@ -21,3 +21,5 @@ Read `SPEC.md` (revision 2) before doing anything. It is the agreed design and b
 
 ## Git commits
 - Do **not** add Claude as co-author or contributor. No `Co-Authored-By: Claude …` lines and no "Generated with Claude Code" footers in commits or PR descriptions.
+- Work directly on `main`. No feature branches, no pull requests.
+- Commit locally as often as needed, but push rarely: push once per finished phase (or a big milestone inside one), not after every few files. Push without asking once the phase's tests pass.
