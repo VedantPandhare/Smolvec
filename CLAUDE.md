@@ -1,15 +1,15 @@
 # CLAUDE.md — SmolVec (smolvec)
 
-Read `SPEC.md` and then `FIXES.md` before doing anything. Together they are the agreed design and build plan. `FIXES.md` (revision 2) overrides `SPEC.md` wherever they conflict. Work through its §9 phases in order. Don't start a phase until the previous one's acceptance criteria pass.
+Read `SPEC.md` (revision 2) before doing anything. It is the agreed design and build plan; the earlier `FIXES.md` is merged into it. Work through its §9 phases in order. Don't start a phase until the previous one's acceptance criteria pass.
 
-## Before Phase 0
-- Ask the owner about the open questions in SPEC §13 and every item marked **[decision to confirm]**. Don't assume.
-- Turn the current phase into a detailed task-by-task plan, and get the owner's OK before writing code.
+## Before each phase
+- SPEC §13 decisions are resolved. Ask the owner about anything new; don't assume.
+- Turn the current phase into a detailed task-by-task plan in `docs/plans/`, and get the owner's OK before writing code.
 
 ## Hard rules
 - **Never write to a user's vector DB.** Adapters are read-only. pgvector uses read-only transactions. Fixes are emitted as files the user runs themselves.
 - **Secrets only from env vars** (`PINECONE_API_KEY`, `QDRANT_API_KEY`, `DATABASE_URL`, `GEMINI_API_KEY`, …). Never accept them as CLI flags, never log or print them, never put them in reports or snapshots.
-- **Anything that spends the user's money** (Pinecone reads, API calls) shows an estimate and needs confirmation.
+- **Anything that spends the user's money or resources** (Pinecone reads, API calls, large disk use, long runs, model downloads) goes through the pre-flight check (SPEC §5.6) and needs confirmation. Pinecone never exceeds `max_read_units`.
 - Every finding in a report carries evidence and a confidence level. Prefer missing a problem over raising false alarms.
 - `.smolvec/` (snapshots of user data) is always gitignored.
 
