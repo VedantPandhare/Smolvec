@@ -49,6 +49,15 @@ class SampleConfig(BaseModel):
     max_block_mb: int = Field(256, gt=0)
 
 
+class ThresholdsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    duplicate_cosine: float = Field(0.98, gt=0, le=1)
+    hub_p_value: float = Field(1e-4, gt=0, lt=1)
+    hub_min_count: int = Field(5, gt=0)
+    hub_ratio: float = Field(10.0, gt=1)  # times the average k-occurrence
+
+
 class PineconeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -61,6 +70,7 @@ class Config(BaseModel):
     source: SourceConfig = SourceConfig()
     sample: SampleConfig = SampleConfig()
     pinecone: PineconeConfig = PineconeConfig()
+    thresholds: ThresholdsConfig = ThresholdsConfig()
 
 
 def load_config(path: Path | None) -> Config:
@@ -103,4 +113,10 @@ chunks = 200000                 # within mode only
 
 [pinecone]
 max_read_units = 200000         # hard cap per snapshot (Starter plan: 1M read units/month)
+
+[thresholds]
+duplicate_cosine = 0.98
+hub_p_value = 1e-4
+hub_min_count = 5
+hub_ratio = 10                  # a hub appears in >= 10x the average number of result lists
 """

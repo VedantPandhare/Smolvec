@@ -13,6 +13,7 @@ dependencies = [
     "pyarrow>=15",
     "pydantic>=2.6",
     "rich>=13",
+    "scipy>=1.11",
     "tomli>=2.0 ; python_full_version < '3.11'",
     "typer>=0.12",
     "xxhash>=3.4",
@@ -64,6 +65,7 @@ select = ["E", "F", "I", "UP", "B", "NPY"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = ["slow: large-index acceptance tests (SMOLVEC_SLOW=1)"]
 filterwarnings = ["ignore:legacy embedding function config:DeprecationWarning:chromadb"]
 
 [tool.ruff.lint.flake8-bugbear]

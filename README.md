@@ -2,18 +2,23 @@
 
 A read-only checkup for vector databases used in RAG. It shows how far you can **shrink** your index without losing retrieval quality, and finds the chunks that are broken, duplicated, stale, crowded out or impossible to retrieve.
 
-> **Status:** early development (Phase 1b). Snapshots work; checks and reports are coming. See [SPEC.md](SPEC.md) for the design.
+> **Status:** early development (Phase 2). Snapshots and the vector-only checks work; text checks, Shrink and the HTML report are coming. See [SPEC.md](SPEC.md) for the design.
 
-## Try it (snapshots only, so far)
+## Try it
 
 ```bash
 pip install "smolvec[chroma]"      # or [qdrant], [pgvector], [pinecone]
 smolvec init                       # writes smolvec.toml, adds .smolvec/ to .gitignore
 # edit [source] in smolvec.toml (Chroma folder, Qdrant URL, or .npy files)
 smolvec snapshot                   # read-only copy into .smolvec/snapshots/
+smolvec check <snapshot-name>      # broken vectors, duplicates, hubs, mixed models
 ```
 
+`smolvec check` adds `--json out.json` for machine-readable results and `--full-dedup` to list every duplicate pair, not only the estimated rate. Every finding carries its evidence and a confidence level.
+
 Before reading anything, `smolvec snapshot` shows a pre-flight estimate of disk, memory and time, and asks first if the run is large. Secrets come only from environment variables (`QDRANT_API_KEY`, `DATABASE_URL`, `PINECONE_API_KEY`). Pinecone reads cost money: smolvec estimates the read units first, asks before reading, and never goes over `[pinecone] max_read_units`.
+
+Speed: about 40 s for 200k × 768 chunks and 3.5 min for 1M × 768 on a laptop ([benchmarks](docs/benchmarks.md)).
 
 ## Development
 

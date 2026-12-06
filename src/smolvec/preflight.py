@@ -31,6 +31,16 @@ READ_RATES = {
 DEFAULT_READ_RATE = 5_000
 
 
+# Effective float32 matmul throughput of the exact search, calibrated by
+# scripts/bench_neighbours.py (see docs/benchmarks.md). Conservative.
+SEARCH_GFLOPS = 30.0
+
+
+def estimate_check_seconds(n: int, dim: int, queries: int, passes: int) -> float:
+    """Rough time for the vector checks: `passes` exact searches of queries x corpus."""
+    return passes * 2.0 * n * dim * queries / (SEARCH_GFLOPS * 1e9) + n / 2e6
+
+
 @dataclass(frozen=True)
 class ModeDecision:
     mode: str  # "full" | "within"

@@ -198,15 +198,15 @@ Output: a Pareto chart, a **recommended setting** (cheapest with tolerance-aware
 
 **F3 Duplicates.** Always measured by **cosine**, whatever the index metric.
 - `full` mode reports the **duplicate rate**: the share of sampled query chunks with a near-twin (cosine ≥ 0.98) anywhere in the corpus, with a binomial confidence interval. Plus the duplicate groups found for those chunks.
-- The **full list** of duplicate groups is opt-in with `--full-dedup`: banded LSH on binary sign codes (e.g. 16 bands × 48 bits; a pair is a candidate if any band matches), then exact cosine verification, grouped with union-find.
+- The **full list** of duplicate groups is opt-in with `--full-dedup`: banded LSH on random-hyperplane sign codes (32 bands × 24 bits; a pair is a candidate if any band matches), then exact cosine verification, grouped as connected components.
 - Exact text duplicates via normalized-text hash, when text is available.
 - Output: duplicate groups, with a suggested keeper and a delete list.
 
 **F4 Hubs.**
 - k-occurrence `N_k(x)`: how many query top-k lists include chunk x.
-- **Statistical test, not a z-score.** With Q queries over N chunks, a chunk's expected count by chance is λ = Q·k/N, often far below 1 on large indexes (median and MAD are then 0). Flag a chunk when its count is significant under Poisson(λ) (p < 1e-4 after Bonferroni correction over N) **and** N_k ≥ 5. Report the skewness of the N_k distribution as context.
+- **Statistical test, not a z-score.** With Q queries over N chunks, a chunk's expected count by chance is λ = Q·k/N, often far below 1 on large indexes (median and MAD are then 0). Flag a chunk when its count is significant under Poisson(λ) (p < 1e-4 after Bonferroni correction over N) **and** N_k ≥ max(5, 10·λ). The ratio rule was added in Phase 2: high-dimensional data always has some natural hubness, and the Poisson test alone flagged 2.5–5% of clean fixtures. Report the skewness of the N_k distribution as context.
 - Sensitivity: a hub appearing in a fraction f of top-k lists is expected Q·f times, so strong hubs are found at any N. For large N the default Q is raised (§5.6) to keep weak hubs detectable; the report states the smallest detectable f.
-- **Good vs bad hub:** look at how spread out the queries are that retrieve a hub. Tight (one topic) → popular chunk (good). Spread across clusters → bad hub. Measured with the queries' mean pairwise similarity or the number of distinct k-means clusters they fall in.
+- **Good vs bad hub:** look at how spread out the queries are that retrieve a hub. Tight (one topic) → popular chunk (good). Spread across topics → bad hub. Measured as **topicality** = (mean pairwise cosine of the retrieving queries − mean cosine of random query pairs) / (mean cosine of a query and its own top-k − random). Below 0.5 → bad hub. (Phase 2 replaced the k-means variant: k-means collapsed to one cluster on anisotropic cosine data.)
 - Name likely causes: boilerplate text, very short or very long chunk, near the global centroid.
 
 **F5 Reachability.** Uses its own sample (default 500 chunks; configurable). Each sampled chunk gets one label:
@@ -239,9 +239,8 @@ Then: **Orphan:** the chunk's source isn't in the manifest. **Stale:** the hash 
 When the embedding model changed between A and B, vector-to-vector comparison is meaningless. Compare neighbour sets and own-question hit rates instead.
 
 **F8 Mixed-model (heuristic).** Reported as "possible", with the evidence. Signals, strongest first:
-- per-dimension fingerprint: per-dimension mean/variance profiles of 2-means clusters (on mean-centered vectors) differ sharply between models;
-- strong cluster separation (silhouette) that doesn't line up with metadata or topics;
-- a `model` metadata field, if present;
+- a `model` metadata field with more than one value (reported directly);
+- two groups (2-means on mean-centered vectors with restarts, plus a split by similarity to the mean direction) whose cross-group similarity is below 0.3 × within-group similarity, while within-group similarity is above 0.05;
 - bimodal norm distribution (weak: most models output unit-length vectors).
 
 **F9 ANN check (v1.1).**
@@ -309,7 +308,7 @@ When the embedding model changed between A and B, vector-to-vector comparison is
 
 ### Stack
 - Python ≥ 3.10, managed with **uv**.
-- Core: `numpy`, `faiss-cpu`, `pyarrow`/`pandas`, `scipy` (stats), `scikit-learn` (k-means, silhouette), `xxhash`, `psutil` (pre-flight).
+- Core: `numpy` (exact block search; `faiss-cpu` only if profiling demands it), `pyarrow`, `scipy` (stats, k-means, sparse graphs), `xxhash`, `psutil` (pre-flight).
 - CLI: `typer` + `rich`. Config: `smolvec.toml`, read with `tomllib` (`tomli` on 3.10), validated by `pydantic`.
 - Report: `jinja2` template plus a small inline chart lib (Plotly bundled inline, or hand-rolled SVG). Must work offline.
 - Adapters (optional extras): `qdrant-client`, `chromadb`, `psycopg[binary]` + `pgvector`, `pinecone`, later `weaviate-client`.
@@ -369,7 +368,7 @@ Credentials come only from env vars or the user's existing client config. Never 
 smolvec init                           # writes smolvec.toml template + .gitignore entry
 smolvec snapshot --source qdrant --collection docs [--mode auto|full|within] [--name prod-2026-12] [--yes]
 smolvec manifest ./docs --out manifest.json
-smolvec check <snapshot> [--queries log.jsonl] [--embedder st:BAAI/bge-small-en-v1.5|gemini:gemini-embedding-001|none]
+smolvec check <snapshot> [--sample-queries N] [--queries log.jsonl] [--embedder st:BAAI/bge-small-en-v1.5|gemini:gemini-embedding-001|none]
                            [--questions auto|local:<model>|gemini:<model>|sentence] [--allow-remote]
                            [--trust-embedder] [--full-dedup] [--manifest manifest.json] [--out report/] [--yes]
 smolvec shrink <snapshot> [--target-overlap 0.95]       # F1 only, quick
@@ -423,6 +422,7 @@ allow_remote = false
 duplicate_cosine = 0.98
 hub_p_value = 1e-4
 hub_min_count = 5
+hub_ratio = 10.0                     # N_k must also be ≥ ratio × expected
 target_overlap = 0.95
 overlap_tolerance = 0.001
 embedder_verify_cosine = 0.99
@@ -477,7 +477,7 @@ Each phase ends with tests passing and a commit. Build test fixtures *with plant
 **Phase 2: Neighbour engine + vector-only checks (4 days)**
 - `NeighbourSet`: block-streamed exact search, query × corpus batching under `max_block_mb`, all metrics. F2 broken, F3 duplicates (rate + CI; `--full-dedup` banded LSH), F4 hubs (Poisson test), F8 mixed-model.
 - Benchmarks to calibrate size-mode thresholds and time estimates.
-- ✅ For each metric, exact top-10 matches brute-force numpy 100%. Recall of planted problems ≥ 0.95, false positives on clean fixtures ≤ 1%. Peak memory stays under `max_block_mb` + snapshot memmap overhead. Speed targets: `within` mode 200k × 768 in < 2 min; `full` mode 1M × 768 with Q = 5,000 in < 5 min on a laptop CPU. Duplicate-rate estimate on a 1M fixture lies within its CI of the truth.
+- ✅ For each metric, exact top-10 matches brute-force numpy 100%. Recall of planted problems ≥ 0.95, false positives on clean fixtures ≤ 1%. Peak memory stays under `max_block_mb` + snapshot memmap overhead. Speed targets: `within` mode 200k × 768 in < 2 min; `full` mode 1M × 768 with Q = 5,000 in < 5 min on a laptop CPU. Duplicate-rate estimate on a 1M fixture lies within its CI of the truth. Results: `docs/benchmarks.md` (200k × 768 in 40 s, 1M × 768 in 206 s).
 
 **Phase 3: Shrink (3 days)**
 - Quantizers (float16, int8 per-dim, binary sign + Hamming), Matryoshka truncation + renormalization, shortlist reuse for oversampling, tolerance-aware overlap, Pareto chart, recommended setting, config writers, Pinecone dimension-only view.
