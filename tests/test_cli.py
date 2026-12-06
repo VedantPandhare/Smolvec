@@ -105,3 +105,68 @@ def test_bad_config_exits_2(tmp_path):
     result = _run("snapshot", "--config", str(cfg))
     assert result.exit_code == 2
     assert "source.vectors" in result.output
+
+
+def _pinecone_cfg(tmp_path, cap):
+    cfg = tmp_path / "smolvec.toml"
+    cfg.write_text(
+        f'[source]\ntype = "pinecone"\ncollection = "docs"\n[pinecone]\nmax_read_units = {cap}\n'
+    )
+    return cfg
+
+
+def _fake_pinecone(monkeypatch, n):
+    from smolvec.adapters.pinecone import PineconeAdapter
+    from tests.adapters.fake_pinecone import fake_from_synthetic
+    from tests.fixtures.synthetic import make_index
+
+    index = make_index(seed=5, n=n, dim=16, n_topics=5, plant=False)
+    client, fake = fake_from_synthetic(index)
+
+    def factory(src, max_read_units=None):
+        return PineconeAdapter(src.collection, max_read_units=max_read_units, client=client)
+
+    monkeypatch.setattr(cli, "open_source", factory)
+    return fake
+
+
+def test_pinecone_asks_before_spending(tmp_path, monkeypatch):
+    fake = _fake_pinecone(monkeypatch, 500)
+    cfg = _pinecone_cfg(tmp_path, 10_000)
+    result = runner.invoke(
+        cli.app, ["snapshot", "--config", str(cfg), "--out", str(tmp_path / "s")], input="n\n"
+    )
+    assert result.exit_code == 0
+    assert "Pinecone read units" in result.output and "Cancelled" in result.output
+    assert fake.read_units == 0  # nothing was read before the user said yes
+
+
+def test_pinecone_sample_lowered_to_fit_cap(tmp_path, monkeypatch):
+    fake = _fake_pinecone(monkeypatch, 3000)
+    cfg = _pinecone_cfg(tmp_path, 100)
+    result = _run(
+        "snapshot",
+        "--config",
+        str(cfg),
+        "--out",
+        str(tmp_path / "s"),
+        "--name",
+        "p",
+        "--mode",
+        "full",
+        "--yes",
+    )
+    assert result.exit_code == 0, result.output
+    assert "lowered to fit max_read_units" in result.output
+    snap = Snapshot.open(tmp_path / "s" / "p")
+    assert snap.meta.mode == "within" and snap.meta.complete
+    assert fake.read_units <= 100
+
+
+def test_pinecone_stops_when_listing_alone_is_over_cap(tmp_path, monkeypatch):
+    fake = _fake_pinecone(monkeypatch, 3000)
+    cfg = _pinecone_cfg(tmp_path, 20)
+    result = _run("snapshot", "--config", str(cfg), "--out", str(tmp_path / "s"), "--yes")
+    assert result.exit_code == 4
+    assert "listing the index alone" in result.output
+    assert fake.read_units == 0

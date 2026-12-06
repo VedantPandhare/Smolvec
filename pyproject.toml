@@ -25,6 +25,12 @@ chroma = [
 qdrant = [
     "qdrant-client>=1.12",
 ]
+pgvector = [
+    "psycopg[binary]>=3.1",
+]
+pinecone = [
+    "pinecone>=5",
+]
 
 [project.scripts]
 smolvec = "smolvec.cli:app"
@@ -33,6 +39,8 @@ smolvec = "smolvec.cli:app"
 dev = [
     "chromadb>=1.0",
     "onnxruntime<1.24 ; python_full_version < '3.11'",
+    "pinecone>=5",
+    "psycopg[binary]>=3.1",
     "pytest>=8",
     "qdrant-client>=1.12",
     "ruff>=0.6",

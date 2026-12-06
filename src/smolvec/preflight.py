@@ -21,7 +21,13 @@ MEDIUM_MAX_BYTES = 30 * GB  # <= ~10M chunks at 768-d
 ROW_OVERHEAD_BYTES = 256  # ids, metadata and text per row, rough
 CONFIRM_SECONDS = 30 * 60
 # Rough records-per-second read rates, refined by Phase 2 benchmarks.
-READ_RATES = {"files": 200_000, "chroma": 20_000, "qdrant": 10_000}
+READ_RATES = {
+    "files": 200_000,
+    "chroma": 20_000,
+    "qdrant": 10_000,
+    "pgvector": 20_000,
+    "pinecone": 2_000,
+}
 DEFAULT_READ_RATE = 5_000
 
 
@@ -75,6 +81,40 @@ class Estimate:
     disk_bytes: int
     peak_ram_bytes: int
     seconds: float
+    read_units: int = 0  # Pinecone only
+
+
+# Pinecone costs (docs.pinecone.io, checked 2026-12-06): list = 1 RU per <= 100 ids;
+# fetch = 1 RU per 10 records (min 1), <= 1,000 ids per call.
+PINECONE_FETCH_PER_RU = 10
+PINECONE_FETCH_MAX = 1000
+PINECONE_LIST_PAGE = 100
+
+
+def pinecone_read_units(count: int, sample_p: float) -> int:
+    """Upper bound on RUs to list every id and fetch the sampled ones."""
+    listed = math.ceil(count / PINECONE_LIST_PAGE) or 1
+    # Hash sampling keeps ~count*p ids, not exactly: add a 4-sigma binomial margin.
+    expected = count * sample_p
+    fetched = min(count, math.ceil(expected + 4 * math.sqrt(expected * (1 - sample_p)) + 1))
+    calls = math.ceil(fetched / PINECONE_FETCH_MAX)
+    return listed + math.ceil(fetched / PINECONE_FETCH_PER_RU) + calls
+
+
+def pinecone_fit(count: int, max_read_units: int) -> float | None:
+    """Largest sampling fraction whose estimated RUs fit the cap; None if even listing won't."""
+    if count <= 0:
+        return 1.0
+    lo, hi = 0.0, 1.0  # binary search: the estimate grows with p
+    if pinecone_read_units(count, 1.0) <= max_read_units:
+        return 1.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if pinecone_read_units(count, mid) <= max_read_units:
+            lo = mid
+        else:
+            hi = mid
+    return lo if lo * count >= 1 else None
 
 
 def ram_per_batch(batch_size: int, dim: int) -> int:
@@ -87,12 +127,14 @@ def estimate_snapshot(
 ) -> Estimate:
     stored = math.ceil(count * sample_p)
     rate = READ_RATES.get(source_type, DEFAULT_READ_RATE)
+    pinecone = source_type == "pinecone"
     return Estimate(
         rows_read=count,
         rows_stored=stored,
         disk_bytes=stored * (dim * 4 + ROW_OVERHEAD_BYTES),
         peak_ram_bytes=ram_per_batch(batch_size, dim),
-        seconds=count / rate,
+        seconds=(stored if pinecone else count) / rate,
+        read_units=pinecone_read_units(count, sample_p) if pinecone else 0,
     )
 
 
@@ -115,7 +157,7 @@ class Preflight:
             f"RAM:   ~{human_bytes(e.peak_ram_bytes)} peak, "
             f"{human_bytes(self.available_ram)} available",
             f"Time:  ~{human_seconds(e.seconds)}",
-        ]
+        ] + ([f"Reads: ~{e.read_units:,} Pinecone read units"] if e.read_units else [])
 
 
 def check(
@@ -126,11 +168,17 @@ def check(
     batch_size: int,
     dim: int,
     confirm_seconds: float = CONFIRM_SECONDS,
+    max_read_units: int | None = None,
 ) -> Preflight:
     warnings: list[str] = []
     stop = None
-    confirm = False
-    if estimate.disk_bytes > free_disk:
+    confirm = estimate.read_units > 0  # anything that costs money is confirmed
+    if max_read_units is not None and estimate.read_units > max_read_units:
+        stop = (
+            f"needs ~{estimate.read_units:,} read units, over max_read_units = "
+            f"{max_read_units:,}. Use within mode or raise the cap."
+        )
+    elif estimate.disk_bytes > free_disk:
         stop = (
             f"not enough disk: need {human_bytes(estimate.disk_bytes)}, "
             f"{human_bytes(free_disk)} free. Use --mode within or free some space."
@@ -145,7 +193,12 @@ def check(
     if ram != estimate.peak_ram_bytes:
         warnings.append(f"low memory: batch size reduced to {batch_size}")
         estimate = Estimate(
-            estimate.rows_read, estimate.rows_stored, estimate.disk_bytes, ram, estimate.seconds
+            estimate.rows_read,
+            estimate.rows_stored,
+            estimate.disk_bytes,
+            ram,
+            estimate.seconds,
+            estimate.read_units,
         )
     if estimate.seconds > confirm_seconds:
         warnings.append(f"this will take about {human_seconds(estimate.seconds)}")

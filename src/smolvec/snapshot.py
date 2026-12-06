@@ -18,7 +18,7 @@ import pyarrow.parquet as pq
 
 from smolvec import __version__
 from smolvec.adapters.base import Batch, SourceAdapter
-from smolvec.errors import ConfigError, SourceError
+from smolvec.errors import BudgetReached, ConfigError, SourceError
 from smolvec.sampling import CHUNK_SALT, keep_mask
 
 FORMAT_VERSION = 1
@@ -42,6 +42,8 @@ class SnapshotMeta:
     smolvec_version: str = __version__
     format_version: int = FORMAT_VERSION
     embedding_model: str | None = None
+    complete: bool = True  # False when reading stopped early (e.g. a read budget was reached)
+    note: str | None = None
 
     def to_json(self) -> str:
         return json.dumps(dataclasses.asdict(self), indent=2)
@@ -186,12 +188,24 @@ def take_snapshot(
     name = name or default_name(info.collection)
     writer = SnapshotWriter(root / name, info.dim)
     read = 0
+    note = None
+
+    def select(ids: list[str]) -> np.ndarray:
+        return keep_mask(ids, p, CHUNK_SALT)
+
+    if p < 1.0 and getattr(adapter, "accepts_select", False):
+        batches = adapter.iter_batches(batch_size, select=select)  # type: ignore[call-arg]
+    else:
+        batches = adapter.iter_batches(batch_size)
     try:
-        for batch in adapter.iter_batches(batch_size):
-            read += len(batch.ids)
-            writer.add(batch if p >= 1.0 else batch.select(keep_mask(batch.ids, p, CHUNK_SALT)))
-            if progress:
-                progress(read)
+        try:
+            for batch in batches:
+                read = batch.scanned if batch.scanned is not None else read + len(batch.ids)
+                writer.add(batch if p >= 1.0 else batch.select(select(batch.ids)))
+                if progress:
+                    progress(read)
+        except BudgetReached as e:
+            note = f"incomplete: {e}"
         meta = SnapshotMeta(
             name=name,
             source_type=info.source_type,
@@ -204,6 +218,8 @@ def take_snapshot(
             sample_p=p,
             sample_salt=CHUNK_SALT,
             created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),  # noqa: UP017
+            complete=note is None,
+            note=note,
         )
         return writer.finish(meta)
     except BaseException:

@@ -115,10 +115,11 @@ Every adapter produces a **Snapshot**. All analysis runs on snapshots, never on 
 ```
 .smolvec/snapshots/<name>/
   meta.json        # source type, collection, metric, dims, count, mode (full/within) + p, sampling salt,
-                   # created_at, smolvec version, embedding model if known
+                   # created_at, smolvec version, embedding model if known,
+                   # complete (false if a read budget stopped it early) + note
   ids.parquet      # chunk id, row index
   vectors.npy      # float32 [N, D], RAW (never normalized on disk), memory-mapped
-  metadata.parquet # payload / metadata columns (flattened)
+  metadata.parquet # payload / metadata: one JSON object per row (keys differ between records)
   text.parquet     # optional chunk text (if stored in DB or provided)
 ```
 
@@ -355,8 +356,8 @@ smolvec/
 |---|---|---|
 | Chroma | `collection.get(include=["embeddings","metadatas","documents"], limit, offset)` | local or server; metric from configuration (default l2) |
 | Qdrant | `scroll(with_vectors=True, with_payload=True)` | named vectors: user picks one; metric from collection |
-| pgvector | `SELECT` in a **read-only transaction** (`SET TRANSACTION READ ONLY`), server-side cursor | user gives table, id, vector and text columns; metric from index opclass |
-| Pinecone | `list` IDs per namespace, apply id-hash rule, then `fetch` selected IDs in batches | `list` works on **serverless indexes only**; pod-based users export via file. Both `list` and `fetch` cost read units: pre-flight + budget cap. Default `within` mode |
+| pgvector | `SELECT` in a **read-only transaction** (psycopg `read_only`), server-side cursor | connection string only from `DATABASE_URL`; user gives table, id, vector and text columns; metric from index opclass; NULL vectors become NaN rows (reported by F2) |
+| Pinecone | `list_paginated` IDs per namespace (1 RU / 100 ids), apply id-hash rule, then `fetch` selected IDs in batches of ≤ 1,000 (1 RU / 10 records) | `list` works on **serverless indexes only**; pod-based users export via file. Both `list` and `fetch` cost read units: pre-flight + budget cap. Default `within` mode |
 | Weaviate (v1.1) | `collection.iterator(include_vector=True)` | named vectors supported |
 | Files | `.npy` + `.parquet`/`.jsonl` | the escape hatch for any other DB; metric required |
 
@@ -386,6 +387,9 @@ type = "qdrant"                 # chroma | qdrant | pgvector | pinecone | files
 url = "http://localhost:6333"   # secrets come from env: QDRANT_API_KEY, PINECONE_API_KEY, DATABASE_URL, GEMINI_API_KEY
 collection = "docs"
 vector_name = ""                # for named vectors
+vector_field = "embedding"      # pgvector vector column; collection = table name
+namespace = ""                  # Pinecone namespace; collection = index name
+id_field = ""                   # payload field / column holding the chunk id (default: DB id)
 metric = ""                     # auto-detected; required for type = "files": cosine | dot | l2 | l1
 text_field = "text"             # where chunk text lives, if stored
 source_id_field = "source"      # for staleness checks

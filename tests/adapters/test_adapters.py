@@ -176,8 +176,8 @@ def test_open_source_factory(tmp_path):
     vectors, records = to_files(_index(), tmp_path)
     cfg = SourceConfig(type="files", vectors=str(vectors), records=str(records), metric="ip")
     assert open_source(cfg).describe().metric == "dot"
-    with pytest.raises(ConfigError, match="Phase 1b"):
-        open_source(SourceConfig(type="pinecone", collection="x"))
+    with pytest.raises(ConfigError, match="DATABASE_URL"):
+        open_source(SourceConfig(type="pgvector", collection="docs"))
     with pytest.raises(ConfigError, match="vectors"):
         open_source(SourceConfig(type="files"))
 

@@ -28,6 +28,7 @@ class Batch:
     vectors: np.ndarray  # float32 [B, D], raw
     metadata: list[dict[str, Any]]
     texts: list[str | None]
+    scanned: int | None = None  # records looked at to make this batch (if sampled at source)
 
     def __post_init__(self) -> None:
         n = len(self.ids)

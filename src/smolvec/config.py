@@ -25,8 +25,10 @@ class SourceConfig(BaseModel):
     type: SourceType = "files"
     url: str = ""  # server URL (Chroma, Qdrant). Secrets come from env vars, never here.
     path: str = ""  # local DB folder (Chroma, Qdrant local mode)
-    collection: str = ""
+    collection: str = ""  # collection / table (pgvector) / index name (Pinecone)
     vector_name: str = ""  # Qdrant named vectors
+    vector_field: str = "embedding"  # pgvector: vector column
+    namespace: str = ""  # Pinecone namespace ("" = default)
     metric: str = ""  # auto-detected; required for type = "files"
     text_field: str = "text"
     id_field: str = ""  # payload/column holding the chunk id; default: the DB's own id
@@ -47,11 +49,18 @@ class SampleConfig(BaseModel):
     max_block_mb: int = Field(256, gt=0)
 
 
+class PineconeConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_read_units: int = Field(200_000, gt=0)  # hard cap per snapshot
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="ignore")  # later phases add sections
 
     source: SourceConfig = SourceConfig()
     sample: SampleConfig = SampleConfig()
+    pinecone: PineconeConfig = PineconeConfig()
 
 
 def load_config(path: Path | None) -> Config:
@@ -72,11 +81,13 @@ TEMPLATE = """\
 # (QDRANT_API_KEY, PINECONE_API_KEY, DATABASE_URL, GEMINI_API_KEY).
 
 [source]
-type = "chroma"                 # files | chroma | qdrant  (pgvector, pinecone: coming soon)
+type = "chroma"                 # files | chroma | qdrant | pgvector | pinecone
 path = "./chroma"               # local DB folder (Chroma / Qdrant local mode)
 url = ""                        # or a server URL, e.g. http://localhost:6333
-collection = "docs"
+collection = "docs"             # collection, pgvector table, or Pinecone index name
 vector_name = ""                # Qdrant named vectors
+vector_field = "embedding"      # pgvector vector column (connection string: DATABASE_URL env)
+namespace = ""                  # Pinecone namespace (key: PINECONE_API_KEY env)
 metric = ""                     # auto-detected; required for type = "files": cosine | dot | l2 | l1
 text_field = "text"             # where chunk text lives, if stored
 id_field = ""                   # payload field with your chunk id (default: the DB's own id)
@@ -89,4 +100,7 @@ records = ""                    # files: optional .parquet / .jsonl with id, tex
 mode = "auto"                   # auto | full | within
 queries = 5000
 chunks = 200000                 # within mode only
+
+[pinecone]
+max_read_units = 200000         # hard cap per snapshot (Starter plan: 1M read units/month)
 """

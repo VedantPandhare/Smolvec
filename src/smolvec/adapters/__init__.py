@@ -11,6 +11,7 @@ __all__ = ["METRICS", "Batch", "SourceAdapter", "SourceInfo", "normalize_metric"
 _ALIASES = {
     "ip": "dot",
     "inner_product": "dot",
+    "dotproduct": "dot",
     "euclid": "l2",
     "euclidean": "l2",
     "manhattan": "l1",
@@ -25,7 +26,7 @@ def normalize_metric(metric: str) -> str:
     return m
 
 
-def open_source(cfg: SourceConfig) -> SourceAdapter:
+def open_source(cfg: SourceConfig, max_read_units: int | None = None) -> SourceAdapter:
     """Build the read-only adapter for a `[source]` config section."""
     if cfg.type == "files":
         from smolvec.adapters.files import FilesAdapter
@@ -50,4 +51,23 @@ def open_source(cfg: SourceConfig) -> SourceAdapter:
             text_field=cfg.text_field,
             id_field=cfg.id_field,
         )
-    raise ConfigError(f"source type {cfg.type!r} is not available yet (coming in Phase 1b)")
+    if cfg.type == "pgvector":
+        from smolvec.adapters.pgvector import PgvectorAdapter
+
+        return PgvectorAdapter(
+            cfg.collection,
+            vector_field=cfg.vector_field,
+            id_field=cfg.id_field,
+            text_field=cfg.text_field,
+            metric=cfg.metric,
+        )
+    if cfg.type == "pinecone":
+        from smolvec.adapters.pinecone import PineconeAdapter
+
+        return PineconeAdapter(
+            cfg.collection,
+            namespace=cfg.namespace,
+            text_field=cfg.text_field,
+            max_read_units=max_read_units,
+        )
+    raise ConfigError(f"unknown source type {cfg.type!r}")
