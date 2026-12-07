@@ -211,7 +211,7 @@ Output: the Pareto set (memory, oversample and overlap; the chart comes with the
 - **Good vs bad hub:** look at how spread out the queries are that retrieve a hub. Tight (one topic) → popular chunk (good). Spread across topics → bad hub. Measured as **topicality** = (mean pairwise cosine of the retrieving queries − mean cosine of random query pairs) / (mean cosine of a query and its own top-k − random). Below 0.5 → bad hub. (Phase 2 replaced the k-means variant: k-means collapsed to one cluster on anisotropic cosine data.)
 - Name likely causes: boilerplate text, very short or very long chunk, near the global centroid.
 
-**F5 Reachability.** Uses its own sample (default 500 chunks; configurable). Each sampled chunk gets one label:
+**F5 Reachability.** Uses its own sample (default 500 chunks; configurable). With a local LLM question writer the sample is as many chunks as fit in `[questions] local_budget_minutes` (default 15), but at least `local_min_chunks` (default 200); the report says so. Each sampled chunk gets one label:
 
 | Label | Rule | Bug? |
 |---|---|---|

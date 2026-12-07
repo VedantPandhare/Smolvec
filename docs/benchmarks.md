@@ -113,3 +113,5 @@ Notes:
 - **Default local writer: Qwen2.5-0.5B-Instruct** (owner decision 2026-12-07). The 1.5B writes slightly easier questions (hit@10 1.000 vs 0.942) but is ~9x slower: ~6 h for a 500-chunk sample on this laptop. It copies more than Gemini on the first try (21% vs 5%), which the 8-token rule catches. At ~5 s per question a 500-chunk sample takes ~45 min, over `max_local_minutes` (30): smolvec then prefers Gemini when `--allow-remote` is given, otherwise it shows the time and asks.
 - `gemini-2.5-flash-lite` is listed by the API but refuses new keys (404); the default is `gemini-3.5-flash-lite`.
 - e5-small-v2 prefix check (acceptance): SciFact hit@10 with `query: ` / `passage: ` 0.827, without 0.800.
+
+**Time budget.** With these timings, the local writer samples as many chunks as fit in 15 minutes, with a minimum of 200. On a CPU-only laptop with Qwen 0.5B (about 5 s per question) that is 200 chunks, or about 18 minutes. A GPU machine gets the full 500.
