@@ -160,7 +160,9 @@ def pg():
     psycopg = pytest.importorskip("psycopg")
     if not DSN:
         pytest.skip("set SMOLVEC_TEST_PG_DSN to run pgvector tests")
-    with psycopg.connect(DSN, autocommit=True) as conn:
+    # client-side binding, like psql: the generated SQL has its own $1 (PREPARE), and
+    # EXECUTE takes no server-side parameters
+    with psycopg.connect(DSN, autocommit=True, cursor_factory=psycopg.ClientCursor) as conn:
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         (version,) = conn.execute(
             "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
