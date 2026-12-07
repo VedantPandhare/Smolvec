@@ -34,6 +34,10 @@ class ShrinkOptions:
     # within mode: overlap can be off by ~4 points either way (SciFact, 2 models, 5 seeds), so the
     # recommendation needs target + margin there (owner decision 2026-12-07)
     within_margin: float = 0.04
+    # pseudo-queries (chunk vectors as queries) overstated binary on SciFact/nomic by ~3
+    # points vs real queries; same margin, not stacked (owner decision 2026-12-07)
+    pseudo_margin: float = 0.04
+    query_source: str = "pseudo"  # real queries arrive in Phase 4
     overlap_tolerance: float = 1e-3
     max_block_mb: int = 256
 
@@ -173,9 +177,12 @@ def run_shrink(
     )
     n_vectors = max(meta.source_count, meta.count)
     rows = sorted(make_rows(results, n_vectors, meta.dim), key=_sort_key)
-    required = opts.target_overlap
+    margin = 0.0
     if meta.mode == "within":
-        required = min(1.0, opts.target_overlap + opts.within_margin)
+        margin = max(margin, opts.within_margin)
+    if opts.query_source == "pseudo":
+        margin = max(margin, opts.pseudo_margin)
+    required = min(1.0, opts.target_overlap + margin)
     rec = recommend(rows, required)
     target = Target(
         metric,
@@ -195,9 +202,9 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
         "queries": n_q,
         "k": opts.k,
         "target_overlap": opts.target_overlap,
-        "required_overlap": rec.target,  # target + within-mode margin
+        "required_overlap": rec.target,  # target + margin (within mode / pseudo-queries)
         "overlap_tolerance": opts.overlap_tolerance,
-        "query_source": "pseudo",
+        "query_source": opts.query_source,
         "recommended": {**row.to_dict(), "met_target": rec.met},
         "pareto": [f"{r.cell.label} x{r.oversample}" for r in pareto(rows)],
         "grid": [r.to_dict() for r in rows],
@@ -278,13 +285,23 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
         "query source: pseudo (chunk vectors used as queries). Real queries may behave "
         "differently, especially for models with separate query and document modes."
     )
+    if rec.target > opts.target_overlap:
+        why = []
+        if opts.query_source == "pseudo":
+            why.append("pseudo-queries can overstate binary settings (by ~3 points on real data)")
+        if meta.mode == "within":
+            why.append("within-mode numbers can be off by ~4 points either way")
+        notes.append(
+            f"The recommendation needs {rec.target:.0%} instead of {opts.target_overlap:.0%}: "
+            + "; ".join(why)
+            + "."
+        )
     if meta.mode == "within":
         notes.insert(
             0,
             f"within-sample estimate (p = {meta.sample_p:.1%}): Shrink numbers can be off by "
             "about 4 points either way (on real data, oversampled settings looked better and "
-            "dimension cuts worse than on the full index), so the recommendation needs "
-            f"{rec.target:.0%} instead of {opts.target_overlap:.0%}.",
+            "dimension cuts worse than on the full index).",
         )
     if not meta.complete:
         notes.insert(0, f"Snapshot is incomplete ({meta.note}).")

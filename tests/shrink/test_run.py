@@ -33,7 +33,8 @@ def test_run_shrink_measures_the_grid(snap):
     res = out.result
     assert res.check == "shrink"
     assert res.summary["queries"] == 300
-    assert res.summary["recommended"]["overlap_at_10"] >= 0.95
+    assert res.summary["required_overlap"] == pytest.approx(0.99)  # pseudo-query margin
+    assert res.summary["recommended"]["overlap_at_10"] >= 0.99 or not out.recommendation.met
     assert any("query source: pseudo" in n for n in res.notes)
     for f in res.findings:
         assert f.evidence and f.confidence in ("high", "medium", "low")
@@ -125,3 +126,15 @@ def test_cli_check_includes_shrink_unless_skipped(snap, tmp_path):
     assert result.exit_code == 0, result.output
     assert "shrink" not in [r["check"] for r in json.loads(js.read_text())["results"]]
     assert np.isfinite(1.0)
+
+
+def test_margins_do_not_stack(snap):
+    w = _with_meta(snap, mode="within", sample_p=0.25)
+    assert run_shrink(w, ShrinkOptions(queries=200)).recommendation.target == pytest.approx(0.99)
+    _with_meta(snap, mode="full", sample_p=1.0)
+
+
+def test_real_queries_need_no_pseudo_margin(snap):
+    out = run_shrink(snap, ShrinkOptions(queries=200, query_source="log"))
+    assert out.recommendation.target == pytest.approx(0.95)
+    assert not any("needs" in n for n in out.result.notes)

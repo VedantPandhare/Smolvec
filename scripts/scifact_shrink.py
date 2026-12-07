@@ -59,7 +59,8 @@ def main() -> None:
             res = measure(corpus, queries, "cosine", cells, opts, renorm=True, query_rows=q_rows)
             secs = time.perf_counter() - t0
             table = make_rows(res, len(ids), corpus.shape[1])
-            rec = recommend(table, 0.95).row
+            # same rule as smolvec: pseudo-queries need target + 0.04
+            rec = recommend(table, 0.99 if q_rows is not None else 0.95).row
             print(f"\n### query source: {label} ({len(queries)} queries, {secs:.1f} s)\n")
             recall = {}
             if q_rows is None:
