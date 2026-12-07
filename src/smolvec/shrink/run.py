@@ -51,14 +51,24 @@ class ShrinkOutcome:
     reused_search: bool
 
 
+# Calibrated by scripts/bench_shrink.py (docs/benchmarks.md): the compressed search ran at
+# ~23.5 GFLOP/s (each block is decoded for every cell), rescoring ~0.55 ms per query and
+# cell at 768 dims. Conservative values, so the estimate errs on the long side.
+SHRINK_GFLOPS = 18.0
+RESCORE_SECONDS = 7e-4  # per query x cell, at 768 dims
+
+
 def estimate_shrink_seconds(
     n: int, dim: int, queries: int, source_type: str, reuse: bool = False
 ) -> float:
-    """Rough time: one scan per grid cell at its own dims, plus the exact search."""
-    flops = sum(2.0 * n * c.dims * queries for c in default_grid(dim, source_type))
+    """Rough time: one compressed scan per grid cell at its own dims, rescoring, and the
+    exact search unless `smolvec check` already ran it."""
+    cells = default_grid(dim, source_type)
+    seconds = sum(2.0 * n * c.dims * queries for c in cells) / (SHRINK_GFLOPS * 1e9)
+    seconds += RESCORE_SECONDS * queries * len(cells) * dim / 768
     if not reuse:
-        flops += 2.0 * n * dim * queries
-    return flops / (SEARCH_GFLOPS * 1e9) + n / 2e6
+        seconds += 2.0 * n * dim * queries / (SEARCH_GFLOPS * 1e9)
+    return seconds + n / 2e6
 
 
 def _reuse(checkup: Any, q_rows: np.ndarray, k: int, metric: str) -> NeighbourSet | None:

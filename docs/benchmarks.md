@@ -35,3 +35,61 @@ The 3 GB "small" tier (≈ 1M × 768) runs in about 3.5 minutes with Q = 5,000, 
 ## Accuracy at 1M
 
 `tests/checks/test_large.py` (run with `SMOLVEC_SLOW=1`): a 1M × 128 index with 15,000 planted near-duplicate pairs (3.0% of chunks have a twin). With 5,000 sampled queries every sampled chunk that has a twin is found and no others: 177 of 5,000, an estimate of 3.5%. That sample happens to sit 2.2 standard deviations above the true rate, so its 95% interval (3.06–4.09%) just misses 3.0%. That is expected 1 time in 20, and samples with other salts give 3.1% and 3.3%. The test checks the population rate against a 99.9% interval instead.
+
+# Shrink (Phase 3)
+
+## Speed (2026-12-07)
+
+Same laptop as above. Full default grid for 768 dims (16 cells: 768/512/256/128 dims × float32/float16/int8/binary, oversample 1/2/4/8 from one shortlist), 1,000 queries, `max_block_mb` = 256. Reproduce with `uv run python scripts/bench_shrink.py --n 1000000 --dim 768`.
+
+| Index | Exact search | Compressed search | Rescoring | Total | Pre-flight estimate |
+|---|---|---|---|---|---|
+| 200k × 768 | 7 s | 112 s | 8 s | 136 s | 169 s |
+| 1M × 768 | 42 s | 570 s | 9 s | 633 s | 802 s |
+
+- Time grows linearly with the index. Rescoring stays flat (random reads of candidate rows from the memory-mapped file are cheap next to the scans).
+- The compressed search runs at ~23.5 GFLOP/s, below the plain search's 37, because every corpus block is decoded once per cell. `smolvec.shrink.run.SHRINK_GFLOPS` is set to 18, so the estimate errs about 25% on the long side.
+- Inside `smolvec check`, the exact search is shared with the checks, so Shrink adds only the compressed search and rescoring.
+- Peak RSS: 1.5 GB above baseline at 200k, 3.8 GB at 1M. Most of it is the OS page cache of the memory-mapped corpus (0.6 GB / 3 GB) plus one decoded block per cell.
+- The first version of rescoring took 15 s at 20k × 768. Gathering only each cell's own candidates and scaling dot products by precomputed norms cut it to 5 s.
+
+## SciFact (real embeddings)
+
+BEIR SciFact, 5,183 abstracts, 1,109 queries (300 with test relevance judgments). Embedded on the laptop CPU with `scripts/scifact.py`:
+
+| Model | Dims | Max tokens | Embedding time |
+|---|---|---|---|
+| BAAI/bge-small-en-v1.5 | 384 | 512 | 19 min |
+| nomic-ai/nomic-embed-text-v1.5 (Matryoshka) | 768 | 256 (owner decision, to halve the run time) | 82 min (laptop partly on battery) |
+
+Recall@10 against SciFact's relevance judgments, exact float32: bge-small 0.836, nomic 0.831.
+
+### Overlap@10 (tolerance-aware), selected rows
+
+Full tables: `uv run python scripts/scifact_shrink.py`.
+
+| Model | Setting | Size | Pseudo-queries | Real test queries |
+|---|---|---|---|---|
+| bge-small | 384d float16 | 50% | 1.000 | 1.000 |
+| bge-small | 384d int8 | 25% | 1.000 | 1.000 |
+| bge-small | 384d binary ×1 | 3.1% | 0.550 | 0.476 |
+| bge-small | 384d binary ×8 | 3.1% | 0.937 | 0.878 |
+| bge-small | 256d float32 | 67% | 0.806 | 0.760 |
+| nomic | 768d float16 | 50% | 1.000 | 1.000 |
+| nomic | 768d int8 | 25% | 1.000 | 1.000 |
+| nomic | 768d binary ×1 | 3.1% | 0.605 | 0.529 |
+| nomic | 768d binary ×8 | 3.1% | **0.959** | **0.925** |
+| nomic | 512d float32 | 67% | 0.872 | 0.834 |
+| nomic | 256d float32 | 33% | 0.760 | 0.686 |
+| nomic | 128d float32 | 17% | 0.639 | 0.545 |
+
+Recommended (cheapest setting meeting the target): **int8, 4× smaller, for both models and both query sources**. Without the pseudo-query margin, pseudo-queries would have recommended nomic binary ×8, which keeps only 92.5% with real queries. Hence the owner decision: with pseudo-queries (and in within mode) the recommendation needs target + 0.04.
+
+Notes:
+- Even on the Matryoshka-trained nomic, cutting to 512 dims changes ~13–17% of the top-10. Matryoshka training keeps *quality* high, but not the *same* results; overlap measures the latter.
+- Pseudo-queries (documents used as queries) are easier than real questions for every lossy setting, by 4–9 points on dimension cuts and binary.
+
+### Acceptance
+
+- **Matches FAISS** (`tests/shrink/test_scifact.py`): float16, int8 (oversample 1 and 4, with `IndexRefineFlat`) within 0.005 strict and tolerance-aware; binary within 0.02 (Hamming ties break differently). Both models pass. The same comparison runs in CI on synthetic data.
+- **Within mode** (20% sample, 5 seeds): not one-sided. Oversampled binary looks up to 3.5 points better than on the full index; dimension cuts and binary without oversampling look 2–4 points worse. Largest error: 0.029 (bge-small), 0.038 (nomic). Near the target (overlap ≥ 0.9) at most 0.019. Criterion |full − within| ≤ 0.04 per cell passes for both models.
