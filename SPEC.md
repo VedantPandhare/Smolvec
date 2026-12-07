@@ -168,6 +168,8 @@ Unknown models: no prefix, with a warning asking the user to set one.
 3. `gemini:<flash model>`: only with `--allow-remote`;
 4. `sentence`: always-free fallback. Its reachability results are labelled **`optimistic lower bound`** everywhere, with a note naming the better writer.
 
+Built in Phase 4 (2026-12-07): a query log is the query source for hubs and Shrink and gives the *unused* label; it does not replace own questions, so F5 still uses the writer chain local → Gemini → sentence. A writer that fails to load, or whose daily quota runs out part-way, hands the remaining chunks to the next one, and the report says how many questions each writer wrote. The local writer is skipped in favour of Gemini when its pre-flight estimate exceeds `[questions] max_local_minutes` (30) and `--allow-remote` is given. Gemini gets 10 chunks per request (JSON array out), a client-side limit of `requests_per_minute` (10), the server's `retryDelay` on 429, exponential backoff on 5xx, and stops at once on a daily-quota error. `[embedder] kind = "auto"` uses the model the snapshot recorded, else `none`, so nothing is downloaded unless asked for.
+
 LLM writer instruction: "Write the question a user would type to find this information, without reusing distinctive phrases from the text." Reject a question that shares a ≥ 8-token span with the chunk and regenerate once. Cache by `(writer, model, chunk content hash)`.
 
 **Remote models.** Any remote embedder or question writer needs `--allow-remote` or an interactive yes. A one-time warning before the first call says that text will be sent to the provider, and that on **free tiers** the provider may use it to improve its products and human reviewers may read it.
@@ -370,7 +372,7 @@ smolvec snapshot --source qdrant --collection docs [--mode auto|full|within] [--
 smolvec manifest ./docs --out manifest.json
 smolvec check <snapshot> [--sample-queries N] [--queries log.jsonl] [--embedder st:BAAI/bge-small-en-v1.5|gemini:gemini-embedding-001|none]
                            [--questions auto|local:<model>|gemini:<model>|sentence] [--allow-remote]
-                           [--trust-embedder] [--full-dedup] [--no-shrink] [--manifest manifest.json] [--out report/] [--yes]
+                           [--trust-embedder] [--text-only] [--full-dedup] [--no-shrink] [--manifest manifest.json] [--out report/] [--yes]
 smolvec shrink <snapshot> [--target-overlap 0.95] [--sample-queries N] [--out DIR] [--json FILE]   # F1 only
 smolvec diff <snapA> <snapB> [--gate --max-hit-drop 0.02 --max-new-hubs 10]
 smolvec ann-check --source ... (v1.1)  # asks before spending reads

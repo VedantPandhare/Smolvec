@@ -32,6 +32,13 @@ pgvector = [
 pinecone = [
     "pinecone>=5",
 ]
+st = [
+    "sentence-transformers>=3.0",
+]
+local = [
+    "transformers>=4.44",
+    "torch>=2.1",
+]
 gemini = [
     "google-genai>=1.0",
 ]

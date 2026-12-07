@@ -5179,6 +5179,13 @@ gemini = [
     { name = "google-genai", version = "2.33.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "google-genai", version = "3.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
+local = [
+    { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "python_full_version < '3.11' and sys_platform == 'darwin'" },
+    { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "python_full_version < '3.11' and sys_platform != 'darwin'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.11' and python_full_version < '3.15' and sys_platform == 'darwin') or (python_full_version >= '3.11' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.15' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin') or (python_full_version >= '3.11' and sys_platform != 'darwin')" },
+    { name = "transformers" },
+]
 pgvector = [
     { name = "psycopg", extra = ["binary"] },
 ]
@@ -5187,6 +5194,9 @@ pinecone = [
 ]
 qdrant = [
     { name = "qdrant-client" },
+]
+st = [
+    { name = "sentence-transformers" },
 ]
 
 [package.dev-dependencies]
@@ -5225,11 +5235,14 @@ requires-dist = [
     { name = "qdrant-client", marker = "extra == 'qdrant'", specifier = ">=1.12" },
     { name = "rich", specifier = ">=13" },
     { name = "scipy", specifier = ">=1.11" },
+    { name = "sentence-transformers", marker = "extra == 'st'", specifier = ">=3.0" },
     { name = "tomli", marker = "python_full_version < '3.11'", specifier = ">=2.0" },
+    { name = "torch", marker = "extra == 'local'", specifier = ">=2.1", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "transformers", marker = "extra == 'local'", specifier = ">=4.44" },
     { name = "typer", specifier = ">=0.12" },
     { name = "xxhash", specifier = ">=3.4" },
 ]
-provides-extras = ["chroma", "qdrant", "pgvector", "pinecone", "gemini"]
+provides-extras = ["chroma", "qdrant", "pgvector", "pinecone", "st", "local", "gemini"]
 
 [package.metadata.requires-dev]
 bench = [

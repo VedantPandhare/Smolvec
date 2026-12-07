@@ -2,7 +2,7 @@
 
 A read-only checkup for vector databases used in RAG. It shows how far you can **shrink** your index without losing retrieval quality, and finds the chunks that are broken, duplicated, stale, crowded out or impossible to retrieve.
 
-> **Status:** early development (Phase 3). Snapshots, the vector-only checks and Shrink work; text checks and the HTML report are coming. See [SPEC.md](SPEC.md) for the design.
+> **Status:** early development (Phase 4). Snapshots, the vector-only checks, Shrink and the own-question test work; staleness, diff and the HTML report are coming. See [SPEC.md](SPEC.md) for the design.
 
 ## Try it
 
@@ -11,7 +11,7 @@ pip install "smolvec[chroma]"      # or [qdrant], [pgvector], [pinecone]
 smolvec init                       # writes smolvec.toml, adds .smolvec/ to .gitignore
 # edit [source] in smolvec.toml (Chroma folder, Qdrant URL, or .npy files)
 smolvec snapshot                   # read-only copy into .smolvec/snapshots/
-smolvec check <snapshot-name>      # broken vectors, duplicates, hubs, mixed models, Shrink
+smolvec check <snapshot-name>      # broken vectors, duplicates, hubs, mixed models, reachability, Shrink
 smolvec shrink <snapshot-name>     # Shrink only: how small can the index get?
 ```
 
@@ -19,7 +19,9 @@ smolvec shrink <snapshot-name>     # Shrink only: how small can the index get?
 
 **Shrink** tries fewer dimensions × float32 / float16 / int8 / binary × rescoring, and measures how many of each query's exact top-10 results every setting keeps. It recommends the cheapest setting that keeps 95% (`--target-overlap`), and writes config files for Qdrant, pgvector, FAISS or Pinecone to `.smolvec/reports/<snapshot>/fixes/`. You review and apply them; smolvec never changes your database.
 
-Before reading anything, `smolvec snapshot` shows a pre-flight estimate of disk, memory and time, and asks first if the run is large. Secrets come only from environment variables (`QDRANT_API_KEY`, `DATABASE_URL`, `PINECONE_API_KEY`). Pinecone reads cost money: smolvec estimates the read units first, asks before reading, and never goes over `[pinecone] max_read_units`.
+**Reachability** asks: does each chunk's own question find it? 500 sampled chunks each get a question, embedded with the model that built your index (`--embedder st:<model>`; e5/bge/nomic prefixes are applied automatically), and searched over the whole index. Chunks that their question can't find in the top 50 are *unreachable*; found but below the top 10 they are *crowded out*, with the chunks above them and likely causes (hubs, duplicates, boilerplate, very long chunks). Before any of that, the embedder must reproduce 20 stored vectors (median cosine ≥ 0.99), so a wrong model or prefix can't produce wrong numbers. Questions come from a small local LLM (`pip install "smolvec[local]"`), Gemini (only with `--allow-remote` and `GEMINI_API_KEY`), or the chunk's own sentences (free, labelled *optimistic lower bound*). With `--queries log.jsonl` your real queries drive the hub and Shrink checks and mark chunks nobody retrieves as *unused*. `--embedder none` runs fully offline.
+
+Before reading anything, `smolvec snapshot` shows a pre-flight estimate of disk, memory and time, and asks first if the run is large. Secrets come only from environment variables (`QDRANT_API_KEY`, `DATABASE_URL`, `PINECONE_API_KEY`, `GEMINI_API_KEY`). Model downloads and remote calls are listed and confirmed first. Pinecone reads cost money: smolvec estimates the read units first, asks before reading, and never goes over `[pinecone] max_read_units`.
 
 Speed: about 40 s for 200k × 768 chunks and 3.5 min for 1M × 768 on a laptop ([benchmarks](docs/benchmarks.md)).
 
