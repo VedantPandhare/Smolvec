@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -14,8 +14,8 @@ from smolvec.engine.neighbours import NeighbourSet, exact_search
 from smolvec.preflight import SEARCH_GFLOPS, human_bytes
 from smolvec.sampling import pick_queries
 from smolvec.shrink.configs import Target
-from smolvec.shrink.grid import default_grid
-from smolvec.shrink.overlap import evaluate
+from smolvec.shrink.grid import Cell, default_grid
+from smolvec.shrink.overlap import CellResult, evaluate
 from smolvec.shrink.quantize import PRECISIONS, is_unit_length
 from smolvec.shrink.recommend import Recommendation, ShrinkRow, make_rows, pareto, recommend
 from smolvec.shrink.search import cell_ranges, shortlists
@@ -78,6 +78,61 @@ def _sort_key(r: ShrinkRow) -> tuple:
     return (-r.cell.dims, PRECISIONS.index(r.cell.precision), r.oversample)
 
 
+def measure(
+    corpus: np.ndarray,
+    queries: np.ndarray,
+    metric: str,
+    cells: Sequence[Cell],
+    opts: ShrinkOptions,
+    *,
+    renorm: bool,
+    query_rows: np.ndarray | None = None,
+    valid: np.ndarray | None = None,
+    exact: NeighbourSet | None = None,
+    progress: Progress | None = None,
+) -> list[CellResult]:
+    """Overlap for every cell: exact search (unless given), shortlists, rescoring."""
+
+    def stage(name: str) -> Callable[[int, int], None] | None:
+        return (lambda done, total: progress(name, done, total)) if progress else None
+
+    if exact is None:
+        exact = exact_search(
+            corpus,
+            queries,
+            opts.k,
+            metric,
+            query_rows=query_rows,
+            valid=valid,
+            max_block_mb=opts.max_block_mb,
+            progress=stage("Shrink: exact search"),
+        )
+    lists = shortlists(
+        corpus,
+        queries,
+        cells,
+        metric,
+        depth=opts.depth_factor * opts.k,
+        ranges=cell_ranges(corpus, cells, renorm, valid=valid),
+        renorm=renorm,
+        query_rows=query_rows,
+        valid=valid,
+        max_block_mb=opts.max_block_mb,
+        progress=stage("Shrink: compressed search"),
+    )
+    return evaluate(
+        corpus,
+        queries,
+        exact,
+        lists,
+        metric,
+        renorm,
+        tol=opts.overlap_tolerance,
+        max_block_mb=opts.max_block_mb,
+        progress=stage("Shrink: rescoring"),
+    )
+
+
 def run_shrink(
     snap: Snapshot,
     opts: ShrinkOptions | None = None,
@@ -88,10 +143,6 @@ def run_shrink(
     opts = opts or ShrinkOptions()
     meta = snap.meta
     vectors, ids, metric = snap.vectors, snap.ids, meta.metric
-
-    def stage(name: str) -> Callable[[int, int], None] | None:
-        return (lambda done, total: progress(name, done, total)) if progress else None
-
     search = getattr(checkup, "search", None) or {}
     valid = search.get("valid")
     if valid is None:
@@ -103,43 +154,19 @@ def run_shrink(
 
     exact = _reuse(checkup, q_rows, opts.k, metric) if checkup is not None else None
     reused = exact is not None
-    if exact is None:
-        exact = exact_search(
-            vectors,
-            queries,
-            opts.k,
-            metric,
-            query_rows=q_rows,
-            valid=valid,
-            max_block_mb=opts.max_block_mb,
-            progress=stage("Shrink: exact search"),
-        )
-
     renorm = metric == "cosine" or _unit_length(vectors, valid_rows)
     cells = default_grid(meta.dim, meta.source_type)
-    lists = shortlists(
+    results = measure(
         vectors,
         queries,
-        cells,
         metric,
-        depth=opts.depth_factor * opts.k,
-        ranges=cell_ranges(vectors, cells, renorm, valid=valid),
+        cells,
+        opts,
         renorm=renorm,
         query_rows=q_rows,
         valid=valid,
-        max_block_mb=opts.max_block_mb,
-        progress=stage("Shrink: compressed search"),
-    )
-    results = evaluate(
-        vectors,
-        queries,
-        exact,
-        lists,
-        metric,
-        renorm,
-        tol=opts.overlap_tolerance,
-        max_block_mb=opts.max_block_mb,
-        progress=stage("Shrink: rescoring"),
+        exact=exact,
+        progress=progress,
     )
     n_vectors = max(meta.source_count, meta.count)
     rows = sorted(make_rows(results, n_vectors, meta.dim), key=_sort_key)
