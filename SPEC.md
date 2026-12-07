@@ -238,6 +238,8 @@ Then: **Orphan:** the chunk's source isn't in the manifest. **Stale:** the hash 
 
 `--gate` exits non-zero on configured thresholds, for example `--max-hit-drop 0.02` or `--max-new-hubs 10`.
 
+Built in Phase 5 (2026-12-07): `[gate]` limits `max_hit_drop` 0.02, `min_overlap` 0.90 (mean tolerance-aware top-10 overlap of shared chunks), `max_new_hubs` 10, `max_new_duplicates` 0.01, `max_new_broken` 0; flags override them. A limit that can't be measured (no embedder, model changed) shows `not measured` and passes unless `--strict`. Without `content_hash_field`, F6 reports stale as `unknown`. Source ids are matched exactly, then normalised, then by unique path suffix (medium confidence); below 50% matched, F6 stops and explains. In within mode F6 doesn't report missing sources.
+
 When the embedding model changed between A and B, vector-to-vector comparison is meaningless. Compare neighbour sets and own-question hit rates instead.
 
 **F8 Mixed-model (heuristic).** Reported as "possible", with the evidence. Signals, strongest first:
@@ -374,7 +376,7 @@ smolvec check <snapshot> [--sample-queries N] [--queries log.jsonl] [--embedder 
                            [--questions auto|local:<model>|gemini:<model>|sentence] [--allow-remote]
                            [--trust-embedder] [--text-only] [--full-dedup] [--no-shrink] [--manifest manifest.json] [--out report/] [--yes]
 smolvec shrink <snapshot> [--target-overlap 0.95] [--sample-queries N] [--out DIR] [--json FILE]   # F1 only
-smolvec diff <snapA> <snapB> [--gate --max-hit-drop 0.02 --max-new-hubs 10]
+smolvec diff <snapA> <snapB> [--gate --strict --max-hit-drop 0.02 --max-new-hubs 10 --markdown pr.md --embedder ...]
 smolvec ann-check --source ... (v1.1)  # asks before spending reads
 smolvec mcp                            # start MCP server (stdio)
 ```

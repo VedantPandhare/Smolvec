@@ -1,4 +1,6 @@
-# Phase 5: Staleness, diff and gate (plan, awaiting owner OK)
+# Phase 5: Staleness, diff and gate (plan record)
+
+Owner approved the plan on 2026-12-07.
 
 **Goal (SPEC §9 Phase 5, §5.4 F6/F7, §7):** `smolvec manifest`; F6 stale / orphan / missing chunks against a source manifest; F7 `smolvec diff` of two snapshots (id or content-hash matching); `--gate` exit codes for CI.
 
@@ -79,3 +81,11 @@ The output lists each threshold, its value and pass/fail. A threshold that could
 ## Estimate
 
 About 3–4 hours of work, no downloads or paid calls. Diff runs the vector checks twice, so its time is shown in the pre-flight (two `check` runs, ~1.5 min at 200k × 768).
+
+## Decisions made while building
+
+- **Identical vectors are unchanged even when broken.** NaN and zero vectors have no cosine, so the diff first compares rows exactly; only differing rows get a cosine.
+- **Model change** is detected from different dims, different recorded `embedding_model`, or a median cosine < 0.9 between matched chunks with unchanged text. Overlap and vector "changed" counts are then skipped (gate shows `not measured`).
+- **Neighbour overlap is tolerance-aware like Shrink:** an A neighbour counts if its score in B is within ε of B's 10th score.
+- **Diff hit rates** (`--embedder`) run the own-question test on the *same* matched chunks in A and B (question cache reused), so the two numbers are comparable.
+- `--markdown FILE` writes the PR-comment summary; the GitHub Action that posts it comes in Phase 7.
