@@ -69,13 +69,19 @@ def _cost_key(r: ShrinkRow) -> tuple:
 
 
 def pareto(rows: Sequence[ShrinkRow]) -> list[ShrinkRow]:
-    """Rows not beaten by another row that is no bigger and keeps at least as much."""
+    """Rows not beaten by another row that is no bigger, rescores no more candidates, and
+    keeps at least as much."""
     out = []
     for r in rows:
         dominated = any(
             o.memory_bytes <= r.memory_bytes
+            and o.oversample <= r.oversample
             and o.tolerant >= r.tolerant
-            and (o.memory_bytes < r.memory_bytes or o.tolerant > r.tolerant)
+            and (
+                o.memory_bytes < r.memory_bytes
+                or o.oversample < r.oversample
+                or o.tolerant > r.tolerant
+            )
             for o in rows
         )
         if not dominated:
@@ -86,7 +92,11 @@ def pareto(rows: Sequence[ShrinkRow]) -> list[ShrinkRow]:
 def recommend(rows: Sequence[ShrinkRow], target: float) -> Recommendation:
     ok = [r for r in rows if r.tolerant >= target]
     if ok:
-        return Recommendation(min(ok, key=_cost_key), True, target)
+        # cheapest; at equal cost the one that keeps more (so it is always on the Pareto set)
+        def key(r: ShrinkRow) -> tuple:
+            return (r.memory_bytes, r.oversample, -r.tolerant, *_cost_key(r)[2:])
+
+        return Recommendation(min(ok, key=key), True, target)
     full_dims = max(r.cell.dims for r in rows)
     original = next(r for r in rows if r.cell == Cell(full_dims, "float32") and r.oversample == 1)
     return Recommendation(original, False, target)

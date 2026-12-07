@@ -1,0 +1,256 @@
+"""Run F1 Shrink on a snapshot (SPEC §5.4)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+from smolvec.checks.base import CheckResult, Finding, wilson_interval
+from smolvec.checks.broken import vector_health
+from smolvec.engine.neighbours import NeighbourSet, exact_search
+from smolvec.preflight import SEARCH_GFLOPS, human_bytes
+from smolvec.sampling import pick_queries
+from smolvec.shrink.configs import Target
+from smolvec.shrink.grid import default_grid
+from smolvec.shrink.overlap import evaluate
+from smolvec.shrink.quantize import PRECISIONS, is_unit_length
+from smolvec.shrink.recommend import Recommendation, ShrinkRow, make_rows, pareto, recommend
+from smolvec.shrink.search import cell_ranges, shortlists
+from smolvec.snapshot import Snapshot
+
+Progress = Callable[[str, int, int], None]
+_NORM_SAMPLE = 10_000
+
+
+@dataclass
+class ShrinkOptions:
+    queries: int = 1000
+    k: int = 10
+    depth_factor: int = 8  # shortlist = depth_factor x k, enough for oversample 1/2/4/8
+    target_overlap: float = 0.95
+    overlap_tolerance: float = 1e-3
+    max_block_mb: int = 256
+
+
+@dataclass
+class ShrinkOutcome:
+    result: CheckResult
+    rows: list[ShrinkRow]
+    recommendation: Recommendation
+    target: Target
+    reused_search: bool
+
+
+def estimate_shrink_seconds(
+    n: int, dim: int, queries: int, source_type: str, reuse: bool = False
+) -> float:
+    """Rough time: one scan per grid cell at its own dims, plus the exact search."""
+    flops = sum(2.0 * n * c.dims * queries for c in default_grid(dim, source_type))
+    if not reuse:
+        flops += 2.0 * n * dim * queries
+    return flops / (SEARCH_GFLOPS * 1e9) + n / 2e6
+
+
+def _reuse(checkup: Any, q_rows: np.ndarray, k: int, metric: str) -> NeighbourSet | None:
+    search = getattr(checkup, "search", None) or {}
+    ns: NeighbourSet | None = search.get("neighbours")
+    if ns is None or ns.k != k or ns.metric != metric:
+        return None
+    rows = np.asarray(search["query_rows"])
+    pos = np.searchsorted(rows, q_rows)
+    if (pos >= len(rows)).any() or not np.array_equal(rows[pos], q_rows):
+        return None
+    return NeighbourSet(q_rows, ns.indices[pos], ns.scores[pos], ns.metric)
+
+
+def _unit_length(vectors: np.ndarray, valid_rows: np.ndarray) -> bool:
+    take = valid_rows
+    if len(take) > _NORM_SAMPLE:
+        take = take[np.linspace(0, len(take) - 1, _NORM_SAMPLE).astype(np.int64)]
+    sample = np.asarray(vectors[take], np.float64)
+    return is_unit_length(np.linalg.norm(sample, axis=1))
+
+
+def _sort_key(r: ShrinkRow) -> tuple:
+    return (-r.cell.dims, PRECISIONS.index(r.cell.precision), r.oversample)
+
+
+def run_shrink(
+    snap: Snapshot,
+    opts: ShrinkOptions | None = None,
+    *,
+    checkup: Any = None,
+    progress: Progress | None = None,
+) -> ShrinkOutcome:
+    opts = opts or ShrinkOptions()
+    meta = snap.meta
+    vectors, ids, metric = snap.vectors, snap.ids, meta.metric
+
+    def stage(name: str) -> Callable[[int, int], None] | None:
+        return (lambda done, total: progress(name, done, total)) if progress else None
+
+    search = getattr(checkup, "search", None) or {}
+    valid = search.get("valid")
+    if valid is None:
+        valid = vector_health(vectors)[0].valid
+    valid_rows = np.flatnonzero(valid)
+    n_q = min(opts.queries, len(valid_rows))
+    q_rows = valid_rows[pick_queries([ids[r] for r in valid_rows], n_q)]
+    queries = np.asarray(vectors[q_rows], np.float32)
+
+    exact = _reuse(checkup, q_rows, opts.k, metric) if checkup is not None else None
+    reused = exact is not None
+    if exact is None:
+        exact = exact_search(
+            vectors,
+            queries,
+            opts.k,
+            metric,
+            query_rows=q_rows,
+            valid=valid,
+            max_block_mb=opts.max_block_mb,
+            progress=stage("Shrink: exact search"),
+        )
+
+    renorm = metric == "cosine" or _unit_length(vectors, valid_rows)
+    cells = default_grid(meta.dim, meta.source_type)
+    lists = shortlists(
+        vectors,
+        queries,
+        cells,
+        metric,
+        depth=opts.depth_factor * opts.k,
+        ranges=cell_ranges(vectors, cells, renorm, valid=valid),
+        renorm=renorm,
+        query_rows=q_rows,
+        valid=valid,
+        max_block_mb=opts.max_block_mb,
+        progress=stage("Shrink: compressed search"),
+    )
+    results = evaluate(
+        vectors,
+        queries,
+        exact,
+        lists,
+        metric,
+        renorm,
+        tol=opts.overlap_tolerance,
+        max_block_mb=opts.max_block_mb,
+        progress=stage("Shrink: rescoring"),
+    )
+    n_vectors = max(meta.source_count, meta.count)
+    rows = sorted(make_rows(results, n_vectors, meta.dim), key=_sort_key)
+    rec = recommend(rows, opts.target_overlap)
+    target = Target(
+        metric,
+        meta.dim,
+        renorm,
+        meta.source_type,
+        meta.collection or "items",
+    )
+    result = _result(meta, rows, rec, n_q, opts, renorm)
+    return ShrinkOutcome(result, rows, rec, target, reused)
+
+
+def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
+    row = rec.row
+    lo, hi = wilson_interval(round(row.tolerant * n_q), n_q)
+    summary: dict[str, Any] = {
+        "queries": n_q,
+        "k": opts.k,
+        "target_overlap": opts.target_overlap,
+        "overlap_tolerance": opts.overlap_tolerance,
+        "query_source": "pseudo",
+        "recommended": {**row.to_dict(), "met_target": rec.met},
+        "pareto": [f"{r.cell.label} x{r.oversample}" for r in pareto(rows)],
+        "grid": [r.to_dict() for r in rows],
+    }
+    findings = []
+    if rec.met and row.relative_size < 1:
+        saving = 1 - row.relative_size
+        evidence = {
+            "setting": f"{row.cell.label}, oversample {row.oversample}",
+            "overlap_at_10": round(row.tolerant, 4),
+            "overlap_at_10_strict": round(row.strict, 4),
+            "ci95": [round(lo, 4), round(hi, 4)],
+            "memory_saving": f"{saving:.0%}",
+            "memory_before": human_bytes(rows[0].memory_bytes),
+            "memory_after": human_bytes(row.memory_bytes),
+            "originals_on_disk": human_bytes(row.originals_on_disk_bytes)
+            if row.originals_on_disk_bytes
+            else None,
+            "rebuild_required": row.cell.dims < meta.dim or row.cell.precision == "float16",
+        }
+        fix = (
+            f"Store vectors as {row.cell.label}"
+            + (
+                f" and rescore {row.oversample}x candidates with the originals"
+                if row.oversample > 1
+                else ""
+            )
+            + ". Config files are in fixes/compression_config.*; review and apply them yourself."
+        )
+        findings.append(
+            Finding(
+                "shrink",
+                "compression_opportunity",
+                [],
+                "high" if lo >= opts.target_overlap and n_q >= 1000 else "medium",
+                evidence,
+                fix,
+            )
+        )
+
+    notes = []
+    if not rec.met:
+        notes.append(
+            f"No setting kept {opts.target_overlap:.0%} of top-{opts.k} results; keep the "
+            "current setting."
+        )
+    elif row.relative_size >= 1:
+        notes.append("The original setting is already the cheapest one that meets the target.")
+    truncated = [r for r in rows if r.cell.precision == "float32" and r.cell.dims < meta.dim]
+    if truncated:
+        biggest = max(truncated, key=lambda r: r.cell.dims)
+        if biggest.tolerant < 0.9:
+            notes.append(
+                f"Cutting dimensions loses many results ({biggest.tolerant:.0%} kept at "
+                f"{biggest.cell.dims} dims): the model does not look Matryoshka-trained. "
+                "Prefer lower precision over fewer dimensions."
+            )
+        else:
+            notes.append(
+                "Fewer dimensions only work for Matryoshka-trained models; the numbers above "
+                "measure the loss either way."
+            )
+    if meta.source_type == "pinecone":
+        notes.append(
+            "Pinecone stores float32 only: just the dimension rows apply, and using fewer "
+            "dimensions needs a new index and a re-upload."
+        )
+    if meta.metric in ("dot", "l2") and not renorm:
+        notes.append(
+            "Binary codes approximate angles; on vectors that are not unit length "
+            f"({meta.metric}) binary can lose more than these numbers suggest."
+        )
+    notes.append(
+        f"Overlap@{opts.k}: share of the exact top-{opts.k} kept. A result within "
+        f"{opts.overlap_tolerance:g} of the {opts.k}th score counts as kept (near-ties and "
+        "identical chunks). Memory counts vectors only; index structures come on top."
+    )
+    notes.append(
+        "query source: pseudo (chunk vectors used as queries). Real queries may behave "
+        "differently, especially for models with separate query and document modes."
+    )
+    if meta.mode == "within":
+        notes.insert(
+            0,
+            f"within-sample estimate (p = {meta.sample_p:.1%}): Shrink looks optimistic, "
+            "because with fewer chunks compressed and exact results agree more often.",
+        )
+    if not meta.complete:
+        notes.insert(0, f"Snapshot is incomplete ({meta.note}).")
+    return CheckResult("shrink", summary, findings, notes)

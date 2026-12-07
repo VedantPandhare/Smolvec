@@ -41,6 +41,8 @@ class Checkup:
     snapshot: str
     context: dict[str, Any]
     results: list[CheckResult] = field(default_factory=list)
+    # The shared exact search, for later stages (Shrink); not part of the JSON output.
+    search: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -172,4 +174,5 @@ def run_vector_checks(
         "k": opts.k,
         "full_dedup": opts.full_dedup,
     }
-    return Checkup(meta.name, context, results)
+    search = {"neighbours": ns_metric, "query_rows": q_rows, "valid": valid}
+    return Checkup(meta.name, context, results, search)

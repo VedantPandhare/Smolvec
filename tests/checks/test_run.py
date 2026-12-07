@@ -75,7 +75,17 @@ def test_cli_check(tmp_path):
     out = tmp_path / "r.json"
     result = CliRunner().invoke(
         cli.app,
-        ["check", str(snap.path), "--json", str(out), "--sample-queries", "1500", "--full-dedup"],
+        [
+            "check",
+            str(snap.path),
+            "--json",
+            str(out),
+            "--sample-queries",
+            "1500",
+            "--full-dedup",
+            "--out",
+            str(tmp_path / "report"),
+        ],
     )
     assert result.exit_code == 0, result.output
     for word in ("broken", "duplicates", "hubs", "mixed_model", "bad_hub"):

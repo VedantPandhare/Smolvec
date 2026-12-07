@@ -85,3 +85,30 @@ def test_recommend_original_when_nothing_meets_target():
     rec = recommend(rows, 0.95)
     assert not rec.met
     assert (rec.row.cell, rec.row.oversample) == (Cell(768, "float32"), 1)
+
+
+def test_pareto_counts_rescoring_as_a_cost():
+    rows = _rows(
+        [
+            (768, "float32", 1, 1.0),
+            (768, "int8", 1, 0.995),
+            (768, "int8", 2, 1.0),
+            (768, "int8", 8, 1.0),  # same memory and overlap as x2, more rescoring: dominated
+        ]
+    )
+    kept = {r.oversample for r in pareto(rows) if r.cell.precision == "int8"}
+    assert kept == {1, 2}
+    assert recommend(rows, 0.95).row in pareto(rows)
+
+
+def test_recommendation_at_equal_cost_keeps_more():
+    rows = _rows(
+        [
+            (768, "float32", 1, 1.0),
+            (384, "float16", 1, 0.96),  # 768 bytes
+            (768, "int8", 1, 0.99),  # also 768 bytes, keeps more
+        ]
+    )
+    rec = recommend(rows, 0.95)
+    assert rec.row.cell == Cell(768, "int8")
+    assert rec.row in pareto(rows)

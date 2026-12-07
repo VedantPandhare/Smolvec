@@ -56,6 +56,8 @@ class ThresholdsConfig(BaseModel):
     hub_p_value: float = Field(1e-4, gt=0, lt=1)
     hub_min_count: int = Field(5, gt=0)
     hub_ratio: float = Field(10.0, gt=1)  # times the average k-occurrence
+    target_overlap: float = Field(0.95, gt=0, le=1)  # Shrink: results to keep
+    overlap_tolerance: float = Field(1e-3, ge=0, lt=1)  # Shrink: near-ties count as kept
 
 
 class PineconeConfig(BaseModel):
@@ -119,4 +121,6 @@ duplicate_cosine = 0.98
 hub_p_value = 1e-4
 hub_min_count = 5
 hub_ratio = 10                  # a hub appears in >= 10x the average number of result lists
+target_overlap = 0.95           # Shrink recommends the cheapest setting keeping 95% of top-10
+overlap_tolerance = 0.001        # results within this score of the 10th count as kept
 """
