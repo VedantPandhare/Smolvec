@@ -58,9 +58,11 @@ def _confirm(models: list[str], yes: bool) -> None:
     for m in todo:
         spec = MODELS[m]
         extra = " (runs code from its model repo)" if spec["trust_remote_code"] else ""
-        lines.append(f"  {spec['name']} (~{spec['approx_mb']} MB, unless cached){extra}")
-    print("Pre-flight: this will download\n" + "\n".join(lines))
-    print("and embed 5,183 documents + 1,109 queries per model on CPU (a few minutes each).")
+        lines.append(
+            f"  {spec['name']} (~{spec['approx_mb']} MB, unless cached){extra}; embedding "
+            f"5,183 documents + 1,109 queries takes ~{spec['approx_minutes']} min on a laptop CPU"
+        )
+    print("Pre-flight: this will download and run\n" + "\n".join(lines))
     if not yes and input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
         raise SystemExit("Cancelled.")
 
