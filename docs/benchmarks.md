@@ -93,3 +93,22 @@ Notes:
 
 - **Matches FAISS** (`tests/shrink/test_scifact.py`): float16, int8 (oversample 1 and 4, with `IndexRefineFlat`) within 0.005 strict and tolerance-aware; binary within 0.02 (Hamming ties break differently). Both models pass. The same comparison runs in CI on synthetic data.
 - **Within mode** (20% sample, 5 seeds): not one-sided. Oversampled binary looks up to 3.5 points better than on the full index; dimension cuts and binary without oversampling look 2–4 points worse. Largest error: 0.029 (bge-small), 0.038 (nomic). Near the target (overlap ≥ 0.9) at most 0.019. Criterion |full − within| ≤ 0.04 per cell passes for both models.
+
+## Question writers (Phase 4, 2026-12-07)
+
+`scripts/bench_writers.py`: 200 SciFact chunks that have real test queries. Each writer writes one question per chunk; the question is embedded with bge-small (query prefix) and searched over all 5,183 chunks. hit@10: the chunk is in the top 10. Copied: first-try questions sharing an 8-token span with the chunk (rewritten once; still copied → dropped). Word overlap: share of the question's content words found in the chunk.
+
+| Writer | hit@10 | Copied (1st try) | Dropped | Word overlap | s / question |
+|---|---|---|---|---|---|
+| Real SciFact test queries | 0.865 | 0.5% | – | 0.52 | – |
+| sentence | 0.985 | 100% | – | 1.00 | 0.11 |
+| local: Qwen2.5-0.5B-Instruct | 0.942 | 21% | 9 | 0.67 | 10.8 † |
+| gemini: gemini-3.5-flash-lite | 1.000 | 5% | 7 | 0.74 | 0.77 ‡ |
+
+† Laptop CPU, measured while the test suite was running on the same machine (inflated).
+‡ 10 chunks per request, 10 requests/min client limit; two 429s, each waited out using the server's retry delay.
+
+- **Every writer is easier than real users.** Generated questions reuse the chunk's rare terms (gene names, drug names), so they find their chunk more often than the real queries do (0.94–1.00 vs 0.865). A chunk its own question misses is a strong signal; a pass does not prove users find it. The report says so.
+- **Default local writer: Qwen2.5-0.5B-Instruct** (owner decision 2026-12-07: benchmark the 0.5B fully; the bigger candidates are too slow on a laptop CPU for a 500-chunk sample and are measured on 100 chunks). It copies more than Gemini on the first try (21% vs 5%), which the 8-token rule catches.
+- `gemini-2.5-flash-lite` is listed by the API but refuses new keys (404); the default is `gemini-3.5-flash-lite`.
+- e5-small-v2 prefix check (acceptance): SciFact hit@10 with `query: ` / `passage: ` 0.827, without 0.800.
