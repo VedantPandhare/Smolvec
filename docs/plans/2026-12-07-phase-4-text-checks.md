@@ -1,4 +1,4 @@
-# Phase 4: Text-aware checks (plan, awaiting owner OK)
+# Phase 4: Text-aware checks (plan record)
 
 **Goal (SPEC §9 Phase 4, §5.3, §5.4 F5):** embedders with prefix presets and a verification gate; question writers (sentence, local LLM, Gemini with `--allow-remote`); F5 reachability with four labels and likely causes; query-log input.
 
@@ -8,10 +8,13 @@
 - For e5 on SciFact, hit rate with prefix > without.
 - Everything works offline with `--embedder none`.
 
+Owner said to proceed without waiting for approval (2026-12-07, away for 2 h).
+
 **Owner decisions (2026-12-07):**
 - Local question-writer benchmark: **3 candidates on 200 SciFact chunks**: Qwen2.5-0.5B-Instruct, Qwen2.5-1.5B-Instruct, SmolLM2-1.7B-Instruct (all Apache-2.0, no sign-up). ~7.5 GB download, ~1–1.5 h CPU.
 - e5 acceptance: **e5-small-v2, SciFact embedded twice at 256 tokens** (with and without prefixes), ~25 min.
-- Gemini embedder and writer are built and tested against a fake client; the real test with `GEMINI_API_KEY` waits until later (like Pinecone).
+- Gemini embedder and writer are built and tested against a fake client. The owner supplied a key for a real test; it is used only through the `GEMINI_API_KEY` env var.
+- Gemini as a fallback: local → Gemini (only with `--allow-remote`) → sentence, also when the local writer fails to load or would take longer than `max_local_minutes`.
 
 ## Design
 
@@ -132,3 +135,16 @@ QuestionWriter: name, write(texts) -> list[str]
 - Gemini free tier: text may be used by Google and read by humans. One-time warning, `--allow-remote` required, local writer by default.
 - Model downloads are user resources: each goes through the pre-flight with its size shown.
 - New extras keep the core light: `st`, `local`, `gemini`.
+
+## Decisions made while building
+
+- **A query log does not replace own questions.** It drives hubs and Shrink (`query source: log`) and the *unused* label; F5 still gets its questions from the writer chain.
+- **Fallback is per chunk.** A writer that fails to load, or hits its daily quota part-way, hands the remaining chunks to the next writer; questions already written stay cached (`.smolvec/cache/questions.jsonl`, written batch by batch). The report counts questions per writer; any sentence-writer questions make the result `optimistic lower bound`.
+- **Gemini rate limits.** Free-tier numbers are not published per model any more, so: a client-side limit (`requests_per_minute = 10`, configurable), the server's `retryDelay` on 429, exponential backoff on 5xx (max 5 retries), and an immediate stop on a daily-quota (`PerDay`) error. Ten chunks per request (JSON array out) cut 500 questions to ~50 requests.
+- **`[embedder] kind = "auto"`** uses the model the snapshot recorded (`st:<model>`), else `none`; nothing is downloaded unless the user names a model, and a download is confirmed with its size first.
+- **`--text-only`** added: the only case where a failed verification gate exits with code 2.
+- **Verification gate on real data** (SciFact, bge-small): correct setup median cosine 1.000; leaving out the title drops it only to 0.989, just under 0.99, and the gate then suggests `document_template = "{title}
+{text}"` (whitespace between title and text makes no difference to the tokenizer). The 0.99 threshold is therefore not loose.
+- **e5 acceptance:** e5-small-v2 hit@10 on SciFact test queries: **0.827 with prefixes, 0.800 without**.
+- **Confidence:** sentence-writer findings are `low`; LLM or log questions are `high` only when the chunk scores ≥ 0.05 (cosine; relative otherwise) below the cut-off, else `medium`.
+- **Shrink** takes generated or log queries; with them the pseudo margin is dropped (sentence-writer questions keep it), and every row gets the own-question hit@10.
