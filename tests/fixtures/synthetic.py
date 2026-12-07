@@ -89,6 +89,9 @@ class SyntheticIndex:
     manifest: dict[str, str]  # source id -> content hash of the source documents today
     metric: str
     planted: Planted
+    # per chunk: hash of its source's documents when it was indexed (stale ones differ from
+    # `manifest` today)
+    indexed_hashes: list[str] = field(default_factory=list)
 
     def rows(self, chunk_ids: list[str]) -> np.ndarray:
         position = {cid: i for i, cid in enumerate(self.ids)}
@@ -271,6 +274,7 @@ def make_index(
     for text, source in zip(rows.texts, sources, strict=True):
         by_source.setdefault(source, []).append(text)
     manifest = {s: content_hash(t) for s, t in by_source.items()}
+    at_index = dict(manifest)
 
     if plant:
         picked = [str(s) for s in rng.permutation(sorted(manifest))]
@@ -301,4 +305,5 @@ def make_index(
         manifest=manifest,
         metric=metric,
         planted=planted,
+        indexed_hashes=[at_index[sources[i]] for i in order],
     )

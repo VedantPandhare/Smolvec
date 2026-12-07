@@ -14,10 +14,15 @@ from tests.fixtures.synthetic import SyntheticIndex
 CHROMA_SPACE = {"cosine": "cosine", "dot": "ip", "l2": "l2"}
 
 
-def to_files(index: SyntheticIndex, folder: Path, fmt: str = "parquet") -> tuple[Path, Path]:
+def to_files(
+    index: SyntheticIndex, folder: Path, fmt: str = "parquet", hashes: bool = False
+) -> tuple[Path, Path]:
     vectors = folder / "vectors.npy"
     np.save(vectors, index.vectors)
-    table = pa.table({"id": index.ids, "text": index.texts, "source": index.sources})
+    cols = {"id": index.ids, "text": index.texts, "source": index.sources}
+    if hashes:
+        cols["content_hash"] = index.indexed_hashes
+    table = pa.table(cols)
     records = folder / f"records.{fmt}"
     if fmt == "parquet":
         pq.write_table(table, records)
