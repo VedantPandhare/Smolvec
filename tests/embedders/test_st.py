@@ -20,8 +20,9 @@ class FakeST:
     def encode(self, texts, **kw):
         self.seen.extend(texts)
         assert kw["normalize_embeddings"] is False
-        return np.stack([np.random.default_rng(abs(hash(t)) % 2**32).standard_normal(self.dim)
-                         for t in texts])
+        return np.stack(
+            [np.random.default_rng(abs(hash(t)) % 2**32).standard_normal(self.dim) for t in texts]
+        )
 
 
 def test_st_applies_preset_prefixes():
@@ -93,8 +94,7 @@ def test_real_bge_passes_and_catches_mistakes():
     meta = [{"title": r.get("title", "")} for r in rows]
     bad = verify_embedder(bge, ids, vectors, [r["text"] for r in rows], meta)
     assert bad.status == "failed", bad.causes
-    assert bad.suggested_template in ("{title}
-{text}", "{title} {text}")
+    assert bad.suggested_template in ("{title}\n{text}", "{title} {text}")
 
 
 def test_real_wrong_model_fails():
