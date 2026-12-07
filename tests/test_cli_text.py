@@ -169,3 +169,27 @@ def test_query_log_drives_hubs_shrink_and_unused(stubs, tmp_path):
     assert by["reachability"]["summary"]["usage"] == "from query log"
     assert by["reachability"]["summary"]["unused"]["count"] > 0
     assert np.isfinite(by["shrink"]["summary"]["required_overlap"])
+
+
+def test_local_writer_sample_fits_time_budget(stubs, monkeypatch, tmp_path):
+    _, snap, _ = stubs
+    monkeypatch.setattr(cli_text, "local_available", lambda: True)
+    out = tmp_path / "r.json"
+    r = _run(
+        [
+            "check",
+            str(snap.path),
+            "--embedder",
+            "st:stub",
+            "--questions",
+            "local:tiny/m",
+            "--no-shrink",
+            "--json",
+            str(out),
+            "--yes",
+        ]
+    )
+    assert r.exit_code == 0, r.output
+    reach = json.loads(out.read_text())["results"][-1]
+    assert reach["summary"]["sampled"] == 200
+    assert any("200 of 500 chunks sampled to fit" in n for n in reach["notes"])

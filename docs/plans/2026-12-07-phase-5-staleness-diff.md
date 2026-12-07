@@ -89,3 +89,4 @@ About 3–4 hours of work, no downloads or paid calls. Diff runs the vector chec
 - **Neighbour overlap is tolerance-aware like Shrink:** an A neighbour counts if its score in B is within ε of B's 10th score.
 - **Diff hit rates** (`--embedder`) run the own-question test on the *same* matched chunks in A and B (question cache reused), so the two numbers are comparable.
 - `--markdown FILE` writes the PR-comment summary; the GitHub Action that posts it comes in Phase 7.
+- **Local question writer time budget** (owner decision 2026-12-07, CPU-only laptops are the normal case): with a local LLM writer the reachability sample is as many chunks as fit in `[questions] local_budget_minutes` (15), at least `local_min_chunks` (200), at most `[sample] reachability_chunks` (500). On the owner's laptop (Qwen 0.5B, ~5 s/question) that is 200 chunks, ~18 min; GPU machines get the full 500. Gemini and query logs keep 500. The report notes the reduced sample.

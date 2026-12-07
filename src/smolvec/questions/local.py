@@ -103,3 +103,11 @@ def local_available() -> bool:
 def local_seconds(model: str, n: int) -> float:
     """Rough time to write `n` questions (retries add ~10%)."""
     return 1.1 * n * SECONDS_PER_QUESTION.get(model, DEFAULT_SECONDS_PER_QUESTION)
+
+
+def budget_chunks(model: str, requested: int, budget_minutes: float, minimum: int) -> int:
+    """How many chunks the local writer gets: as many as fit in the time budget, at least
+    `minimum`, at most `requested` (CPU-only laptops are the normal case)."""
+    per = 1.1 * SECONDS_PER_QUESTION.get(model, DEFAULT_SECONDS_PER_QUESTION)
+    fit = int(budget_minutes * 60 / per)
+    return max(min(minimum, requested), min(requested, fit))

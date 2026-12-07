@@ -83,6 +83,9 @@ class QuestionsConfig(BaseModel):
     allow_remote: bool = False
     requests_per_minute: float = Field(10, gt=0)  # remote writers
     max_local_minutes: float = Field(30, gt=0)  # slower: prefer Gemini if remote is allowed
+    # local LLM writer: sample as many chunks as fit in this budget, but at least min_chunks
+    local_budget_minutes: float = Field(15, gt=0)
+    local_min_chunks: int = Field(200, gt=0)
 
 
 class GateConfig(BaseModel):
@@ -183,4 +186,6 @@ max_new_broken = 0
 kind = "auto"                   # auto | local:<model> | gemini:<model> | sentence
 allow_remote = false            # Gemini needs this (or --allow-remote); key: GEMINI_API_KEY env
 requests_per_minute = 10        # remote rate limit (free tiers are low)
+local_budget_minutes = 15       # local LLM: as many chunks as fit in 15 min on this machine,
+local_min_chunks = 200          # but at least 200 (a CPU laptop writes ~1 question per 5 s)
 """

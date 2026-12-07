@@ -19,7 +19,7 @@ from smolvec.embedders.hub import download_size, is_cached
 from smolvec.embedders.verify import Verification, verify_embedder
 from smolvec.preflight import human_bytes, human_seconds
 from smolvec.querylog import QueryLog, log_vectors, read_query_log
-from smolvec.questions.local import local_available, local_seconds
+from smolvec.questions.local import budget_chunks, local_available, local_seconds
 from smolvec.questions.resolve import (
     Factory,
     WriterPlan,
@@ -43,6 +43,7 @@ class TextSetup:
     log: QueryLog | None = None
     log_vectors: np.ndarray | None = None
     seconds: float = 0.0
+    chunks: int = 0  # reachability sample size (smaller for a slow local writer)
     notes: list[str] = field(default_factory=list)
 
 
@@ -146,7 +147,9 @@ def plan_text_checks(
 
     if usable is not None and snap.texts():
         n = min(reachability_chunks, meta.count)
-        local_minutes = local_seconds_for(qc, n) / 60
+        local_model = local_model_for(qc, questions_kind)
+        n_local = budget_chunks(local_model, n, qc.local_budget_minutes, qc.local_min_chunks)
+        local_minutes = local_seconds(local_model, n_local) / 60
         plan = plan_writers(
             questions_kind or qc.kind,
             allow_remote=allow_remote,
@@ -167,6 +170,14 @@ def plan_text_checks(
         plan.chain = chain
         first = chain[0] if chain else "sentence"
         if first.startswith("local:"):
+            n_first = budget_chunks(first[6:], n, qc.local_budget_minutes, qc.local_min_chunks)
+            if n_first < n:
+                plan.notes.append(
+                    f"Local question writer: {n_first} of {n} chunks sampled to fit the "
+                    f"{qc.local_budget_minutes:g}-minute budget ([questions] "
+                    "local_budget_minutes); the rates have wider intervals."
+                )
+                n = n_first
             setup.seconds += local_seconds(first[6:], n)
         elif first.startswith("gemini:"):
             requests = -(-n // 10) * 1.2
@@ -175,14 +186,18 @@ def plan_text_checks(
             f"  Questions: {first} for {n:,} chunks"
             + (f", ~{human_seconds(setup.seconds)}" if setup.seconds else "")
         )
+        setup.chunks = n
         setup.plan = plan
         setup.factory = default_factory(rpm=qc.requests_per_minute, notify=notify)
     return setup
 
 
-def local_seconds_for(qc: Any, n: int) -> float:
+def local_model_for(qc: Any, questions_kind: str | None) -> str:
     from smolvec.questions.local import DEFAULT_LOCAL_MODEL
 
-    kind = qc.kind
-    model = kind.split(":", 1)[1] if kind.startswith("local:") else DEFAULT_LOCAL_MODEL
-    return local_seconds(model, n)
+    kind = questions_kind or qc.kind
+    return (
+        kind.split(":", 1)[1]
+        if kind.startswith("local:") and ":" in kind
+        else (DEFAULT_LOCAL_MODEL)
+    )

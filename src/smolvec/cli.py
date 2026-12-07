@@ -448,7 +448,7 @@ def check_command(
             factory=setup.factory,
             log_hits=log_hits,
             opts=TextCheckOptions(
-                reachability_chunks=cfg.sample.reachability_chunks,
+                reachability_chunks=setup.chunks or cfg.sample.reachability_chunks,
                 duplicate_cosine=t.duplicate_cosine,
                 max_block_mb=opts.max_block_mb,
             ),
@@ -701,7 +701,7 @@ def _diff_hit_rates(a, b, cfg, embedder, questions, allow_remote, yes):
         valid = np.isfinite(np.asarray(a.vectors)[m.a_rows]).all(axis=1)
         ids = [a.ids[r] for r in m.a_rows]
         pick = reach_sample(
-            ids, valid, [a.texts()[r] for r in m.a_rows], cfg.sample.reachability_chunks
+            ids, valid, [a.texts()[r] for r in m.a_rows], min(st.chunks for st in setups)
         )
         rates = []
         for snap, st, rows in ((a, setups[0], m.a_rows[pick]), (b, setups[1], m.b_rows[pick])):

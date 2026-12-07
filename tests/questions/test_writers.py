@@ -175,3 +175,13 @@ def test_gemini_writer_batches_and_parses_json():
     assert out == ["Q one here?", "Q two here?", "Q three?"]
     assert "Text 1:" in models.requests[0][1] and "Text 2:" in models.requests[0][1]
     assert models.requests[0][2] == 0.0
+
+
+def test_budget_chunks():
+    from smolvec.questions.local import budget_chunks
+
+    # 5 s/question -> 15 min fits ~163 -> floor at 200
+    assert budget_chunks("Qwen/Qwen2.5-0.5B-Instruct", 500, 15, 200) == 200
+    assert budget_chunks("Qwen/Qwen2.5-0.5B-Instruct", 500, 60, 200) == min(500, int(3600 / 5.5))
+    assert budget_chunks("Qwen/Qwen2.5-0.5B-Instruct", 120, 15, 200) == 120  # small index
+    assert budget_chunks("unknown/model", 500, 15, 200) == 200
