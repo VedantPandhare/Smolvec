@@ -14,7 +14,6 @@ import numpy as np
 
 from smolvec.engine.neighbours import NeighbourSet
 from smolvec.shrink.grid import OVERSAMPLES, RESCORED, Cell
-from smolvec.shrink.quantize import truncate
 
 
 @dataclass(frozen=True)
@@ -36,12 +35,10 @@ def tolerance(metric: str, exact_scores: np.ndarray, tol: float) -> float:
 
 def overlap_strict(found: np.ndarray, exact: np.ndarray) -> tuple[int, int]:
     """(hits, total) where total counts valid exact neighbours."""
-    hits = total = 0
-    for f, e in zip(found, exact, strict=True):
-        e = e[e >= 0]
-        total += len(e)
-        hits += int(np.isin(f[f >= 0], e).sum())
-    return hits, total
+    found, exact = np.asarray(found), np.asarray(exact)
+    match = (found[:, :, None] == exact[:, None, :]) & (exact >= 0)[:, None, :]
+    match &= (found >= 0)[:, :, None]
+    return int(match.any(axis=2).sum()), int((exact >= 0).sum())
 
 
 def overlap_tolerant(
@@ -56,16 +53,35 @@ def overlap_tolerant(
 def _pair_scores(q: np.ndarray, c: np.ndarray, metric: str) -> np.ndarray:
     """q [b, d], c [b, m, d] -> [b, m], higher = closer (same convention as the engine)."""
     if metric in ("cosine", "dot"):
-        return np.einsum("bd,bmd->bm", q, c, optimize=True)
-    diff = c - q[:, None, :]
+        return np.matmul(c, q[:, :, None])[..., 0]
     if metric == "l2":
-        return -np.einsum("bmd,bmd->bm", diff, diff, optimize=True)
-    return -np.abs(diff).sum(axis=2)
+        # -|c - q|^2 = 2 c.q - |c|^2 - |q|^2, without a [b, m, d] temporary
+        cq = np.matmul(c, q[:, :, None])[..., 0]
+        return 2 * cq - np.einsum("bmd,bmd->bm", c, c) - (q * q).sum(axis=1)[:, None]
+    return -np.abs(c - q[:, None, :]).sum(axis=2)
 
 
 def _unit(x: np.ndarray) -> np.ndarray:
     n = np.linalg.norm(x, axis=-1, keepdims=True)
     return np.divide(x, n, out=np.zeros_like(x), where=n > 0)
+
+
+def _rescore_order(
+    c: np.ndarray, q: np.ndarray, dims: int, dim: int, renorm: bool, metric: str, full: np.ndarray
+) -> np.ndarray:
+    """float32 scores at the cell's dims; only their order per query matters."""
+    if dims == dim and (not renorm or metric == "cosine"):
+        return full.copy()
+    ct, qt = c[..., :dims], q[:, :dims]
+    if metric == "l1" and not renorm:
+        return -np.abs(ct - qt[:, None, :]).sum(axis=2)
+    dots = np.matmul(ct, qt[:, :, None])[..., 0]
+    if renorm:  # unit vectors: cosine order (= l2 / dot order) after renormalising
+        norms = np.sqrt(np.einsum("bmd,bmd->bm", ct, ct))
+        return np.divide(dots, norms, out=np.full_like(dots, -np.inf), where=norms > 0)
+    if metric == "l2":
+        return 2 * dots - np.einsum("bmd,bmd->bm", ct, ct)
+    return dots
 
 
 def evaluate(
@@ -88,17 +104,17 @@ def evaluate(
         n_exact > 0, exact.scores[np.arange(len(n_exact)), np.maximum(n_exact - 1, 0)], 0
     )
     eps = tolerance(metric, exact.scores, tol)
-    trunc_metric = "dot" if metric == "cosine" else metric
 
     queries = np.asarray(queries, np.float32)
-    q_full = _unit(queries) if metric == "cosine" else queries
     n_q, dim = queries.shape
+    q_norm = np.linalg.norm(queries, axis=1)
+    q_sq = q_norm**2
     cells = list(lists)
     depth = max((lists[c][0].shape[1] for c in cells), default=0)
     plans = {c: OVERSAMPLES if c.precision in RESCORED else (1,) for c in cells}
     acc = {(c, o): [0, 0, 0, 0] for c in cells for o in plans[c]}  # strict h/t, tol h/t
 
-    per_query_bytes = max(1, len(cells) * depth * dim * 4 * 3)
+    per_query_bytes = max(1, len(cells) * depth * dim * 4 + 4 * depth * dim * 4)
     q_batch = int(max(1, min(n_q, max_block_mb * 2**20 // per_query_bytes)))
     for q0 in range(0, n_q, q_batch):
         q1 = min(n_q, q0 + q_batch)
@@ -108,16 +124,28 @@ def evaluate(
         if len(uniq) == 0:  # nothing shortlisted (e.g. every row unusable): all misses
             uniq = np.zeros(1, np.int64)
         rows = np.asarray(corpus[uniq], np.float32)
-        rows = np.where(np.isfinite(rows), rows, 0.0).astype(np.float32)
-        full_rows = _unit(rows) if metric == "cosine" else rows
+        if not np.isfinite(rows).all():
+            rows = np.where(np.isfinite(rows), rows, 0.0).astype(np.float32)
+        row_sq = np.einsum("nd,nd->n", rows, rows)
+        row_norm = np.sqrt(row_sq)
         sl = slice(q0, q1)
+        q = queries[sl]
         for cell, idx in zip(cells, cand, strict=True):
             missing = idx < 0
             pos = np.searchsorted(uniq, np.where(missing, uniq[0], idx))
-            full = _pair_scores(q_full[sl], full_rows[pos], metric)
-            q_t = truncate(queries[sl], cell.dims, renorm)
-            c_t = truncate(rows, cell.dims, renorm)[pos]
-            resc = _pair_scores(q_t, c_t, trunc_metric)
+            c = rows[pos]  # [b, m, dim]: this cell's candidates only
+            if metric == "l1":
+                full = -np.abs(c - q[:, None, :]).sum(axis=2)
+            else:
+                dots = np.matmul(c, q[:, :, None])[..., 0]
+                if metric == "cosine":
+                    denom = row_norm[pos] * q_norm[sl, None]
+                    full = np.divide(dots, denom, out=np.zeros_like(dots), where=denom > 0)
+                elif metric == "dot":
+                    full = dots
+                else:  # l2: -|c - q|^2
+                    full = 2 * dots - row_sq[pos] - q_sq[sl, None]
+            resc = _rescore_order(c, q, cell.dims, dim, renorm, metric, full)
             full[missing] = -np.inf
             resc[missing] = -np.inf
             for o in plans[cell]:
