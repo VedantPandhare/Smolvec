@@ -75,9 +75,9 @@ def test_within_and_incomplete_are_labelled(snap):
 def test_within_mode_recommendation_needs_a_margin(snap):
     w = _with_meta(snap, mode="within", sample_p=0.25)
     out = run_shrink(w, ShrinkOptions(queries=300))
-    assert out.recommendation.target == pytest.approx(0.98)
-    assert out.result.summary["required_overlap"] == pytest.approx(0.98)
-    assert out.recommendation.row.tolerant >= 0.98 or not out.recommendation.met
+    assert out.recommendation.target == pytest.approx(0.99)
+    assert out.result.summary["required_overlap"] == pytest.approx(0.99)
+    assert out.recommendation.row.tolerant >= 0.99 or not out.recommendation.met
     _with_meta(snap, mode="full", sample_p=1.0, complete=True, note=None)
 
 

@@ -31,9 +31,9 @@ class ShrinkOptions:
     k: int = 10
     depth_factor: int = 8  # shortlist = depth_factor x k, enough for oversample 1/2/4/8
     target_overlap: float = 0.95
-    # within mode: overlap can be off by ~3 points either way (SciFact, 5 seeds), so the
+    # within mode: overlap can be off by ~4 points either way (SciFact, 2 models, 5 seeds), so the
     # recommendation needs target + margin there (owner decision 2026-12-07)
-    within_margin: float = 0.03
+    within_margin: float = 0.04
     overlap_tolerance: float = 1e-3
     max_block_mb: int = 256
 
@@ -282,7 +282,7 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
         notes.insert(
             0,
             f"within-sample estimate (p = {meta.sample_p:.1%}): Shrink numbers can be off by "
-            "about 3 points either way (on real data, oversampled settings looked better and "
+            "about 4 points either way (on real data, oversampled settings looked better and "
             "dimension cuts worse than on the full index), so the recommendation needs "
             f"{rec.target:.0%} instead of {opts.target_overlap:.0%}.",
         )

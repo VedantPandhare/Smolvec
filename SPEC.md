@@ -104,7 +104,7 @@ Almost every check is a different reading of one structure: **for a set of queri
 
 **Sample the queries, search the full corpus.** Searching inside a sample of the corpus gives a fake top-K (duplicate pairs found at rate ≈ p², hubs and crowded-out chunks depend on the whole corpus, Shrink overlap looks too good). So:
 - **`full` mode** (default for every source except Pinecone): all vectors are stored in a memory-mapped `vectors.npy`. Queries are sampled (default Q = 5,000).
-- **`within` mode** (fallback): the corpus itself is sampled. Used for Pinecone by default, when the size mode says so (§5.6), or when the user declines the cost of a full load. Every affected number is labelled `within-sample estimate (p = X%)`, and the report states the bias direction for each check: duplicates undercounted (≈ p²), Shrink off by about ±3 points either way (measured on SciFact; the recommendation then needs target + 0.03), hubs/crowded-out unreliable.
+- **`within` mode** (fallback): the corpus itself is sampled. Used for Pinecone by default, when the size mode says so (§5.6), or when the user declines the cost of a full load. Every affected number is labelled `within-sample estimate (p = X%)`, and the report states the bias direction for each check: duplicates undercounted (≈ p²), Shrink off by about ±4 points either way (measured on SciFact with two models; the recommendation then needs target + 0.04), hubs/crowded-out unreliable.
 
 **Exact search:** stream the corpus in blocks and keep a running top-K per query (merge per block with `argpartition`). Both queries and corpus are batched, so the score matrix stays under `max_block_mb` (default 256 MB, e.g. 1,024 queries × 64k rows). Scoring follows the index's metric (§5.2): cosine → normalize then inner product; dot → raw inner product; l2 → Euclidean; l1 → Manhattan. FAISS (`IndexFlatIP` / `IndexFlatL2`) is used where it fits; numpy otherwise.
 
@@ -481,7 +481,7 @@ Each phase ends with tests passing and a commit. Build test fixtures *with plant
 
 **Phase 3: Shrink (3 days)**
 - Quantizers (float16, int8 per-dim, binary sign + Hamming), Matryoshka truncation + renormalization, shortlist reuse for oversampling, tolerance-aware overlap, Pareto chart, recommended setting, config writers, Pinecone dimension-only view.
-- ✅ Overlap numbers on SciFact match a reference implementation. Config snippets are valid for each DB (load the Qdrant config and pgvector SQL in the CI service DBs). Averaged over 5 seeds, |full-mode − within-sample overlap| ≤ 0.03 per cell (revised 2026-12-07: the original "full ≤ within + 0.01" assumed within mode is always optimistic; on SciFact, dimension cuts and un-oversampled binary are 2–3 points pessimistic in within mode).
+- ✅ Overlap numbers on SciFact match a reference implementation. Config snippets are valid for each DB (load the Qdrant config and pgvector SQL in the CI service DBs). Averaged over 5 seeds, |full-mode − within-sample overlap| ≤ 0.04 per cell (revised 2026-12-07: the original "full ≤ within + 0.01" assumed within mode is always optimistic; on SciFact, dimension cuts and un-oversampled binary are 2–4 points pessimistic in within mode, oversampled binary up to 3.5 points optimistic).
 
 **Phase 4: Text-aware checks (4 days)**
 - Embedders with presets and verification gate; question writers (sentence, local — model chosen here by benchmark, Gemini with `--allow-remote`); F5 reachability with four labels and cause tags; query-log input.
