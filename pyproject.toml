@@ -39,6 +39,7 @@ smolvec = "smolvec.cli:app"
 [dependency-groups]
 dev = [
     "chromadb>=1.0",
+    "faiss-cpu>=1.16.1",
     "onnxruntime<1.24 ; python_full_version < '3.11'",
     "pinecone>=5",
     "psycopg[binary]>=3.1",
