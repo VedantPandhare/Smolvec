@@ -102,13 +102,14 @@ Notes:
 |---|---|---|---|---|---|
 | Real SciFact test queries | 0.865 | 0.5% | – | 0.52 | – |
 | sentence | 0.985 | 100% | – | 1.00 | 0.11 |
-| local: Qwen2.5-0.5B-Instruct | 0.942 | 21% | 9 | 0.67 | 10.8 † |
+| local: Qwen2.5-0.5B-Instruct | 0.942 | 21% | 9 | 0.67 | 4.7 † |
+| local: Qwen2.5-1.5B-Instruct (100 chunks) | 1.000 | 17% | 7 | 0.69 | 41.3 † |
 | gemini: gemini-3.5-flash-lite | 1.000 | 5% | 7 | 0.74 | 0.77 ‡ |
 
-† Laptop CPU, measured while the test suite was running on the same machine (inflated).
+† Laptop CPU, with the test suite running at the same time (both inflated). 0.5B: 10.8 s on the 200-chunk run, 4.7 s on a 20-chunk re-time; 1.5B: 3 min to load. SmolLM2-1.7B was not run (owner decision: too slow on this CPU at the 1.5B's speed).
 ‡ 10 chunks per request, 10 requests/min client limit; two 429s, each waited out using the server's retry delay.
 
 - **Every writer is easier than real users.** Generated questions reuse the chunk's rare terms (gene names, drug names), so they find their chunk more often than the real queries do (0.94–1.00 vs 0.865). A chunk its own question misses is a strong signal; a pass does not prove users find it. The report says so.
-- **Default local writer: Qwen2.5-0.5B-Instruct** (owner decision 2026-12-07: benchmark the 0.5B fully; the bigger candidates are too slow on a laptop CPU for a 500-chunk sample and are measured on 100 chunks). It copies more than Gemini on the first try (21% vs 5%), which the 8-token rule catches.
+- **Default local writer: Qwen2.5-0.5B-Instruct** (owner decision 2026-12-07). The 1.5B writes slightly easier questions (hit@10 1.000 vs 0.942) but is ~9x slower: ~6 h for a 500-chunk sample on this laptop. It copies more than Gemini on the first try (21% vs 5%), which the 8-token rule catches. At ~5 s per question a 500-chunk sample takes ~45 min, over `max_local_minutes` (30): smolvec then prefers Gemini when `--allow-remote` is given, otherwise it shows the time and asks.
 - `gemini-2.5-flash-lite` is listed by the API but refuses new keys (404); the default is `gemini-3.5-flash-lite`.
 - e5-small-v2 prefix check (acceptance): SciFact hit@10 with `query: ` / `passage: ` 0.827, without 0.800.
