@@ -32,6 +32,8 @@ MODELS = {
         "doc_prefix": "",
         "trust_remote_code": False,
         "approx_mb": 135,
+        "max_seq_length": 512,
+        "approx_minutes": 25,
     },
     "nomic": {
         "name": "nomic-ai/nomic-embed-text-v1.5",
@@ -39,6 +41,8 @@ MODELS = {
         "doc_prefix": "search_document: ",
         "trust_remote_code": True,
         "approx_mb": 550,
+        "max_seq_length": 256,  # owner decision 2026-12-07: ~1 h on a laptop CPU instead of ~2 h
+        "approx_minutes": 60,
     },
 }
 
@@ -98,7 +102,7 @@ def _embed(model_key: str) -> None:
         trust_remote_code=spec["trust_remote_code"],
         device="cpu",
     )
-    model.max_seq_length = 512
+    model.max_seq_length = spec["max_seq_length"]
     corpus = _read_jsonl(ROOT / "corpus.jsonl")
     queries = _read_jsonl(ROOT / "queries.jsonl")
     docs = [spec["doc_prefix"] + (d.get("title", "") + " " + d["text"]).strip() for d in corpus]
@@ -116,7 +120,7 @@ def _embed(model_key: str) -> None:
         "revision": revision,
         "query_prefix": spec["query_prefix"],
         "doc_prefix": spec["doc_prefix"],
-        "max_seq_length": 512,
+        "max_seq_length": spec["max_seq_length"],
         "corpus_ids": [d["_id"] for d in corpus],
         "query_ids": [x["_id"] for x in queries],
         "embed_seconds": round(seconds, 1),

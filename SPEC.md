@@ -104,7 +104,7 @@ Almost every check is a different reading of one structure: **for a set of queri
 
 **Sample the queries, search the full corpus.** Searching inside a sample of the corpus gives a fake top-K (duplicate pairs found at rate ≈ p², hubs and crowded-out chunks depend on the whole corpus, Shrink overlap looks too good). So:
 - **`full` mode** (default for every source except Pinecone): all vectors are stored in a memory-mapped `vectors.npy`. Queries are sampled (default Q = 5,000).
-- **`within` mode** (fallback): the corpus itself is sampled. Used for Pinecone by default, when the size mode says so (§5.6), or when the user declines the cost of a full load. Every affected number is labelled `within-sample estimate (p = X%)`, and the report states the bias direction for each check: duplicates undercounted (≈ p²), Shrink optimistic, hubs/crowded-out unreliable.
+- **`within` mode** (fallback): the corpus itself is sampled. Used for Pinecone by default, when the size mode says so (§5.6), or when the user declines the cost of a full load. Every affected number is labelled `within-sample estimate (p = X%)`, and the report states the bias direction for each check: duplicates undercounted (≈ p²), Shrink off by about ±3 points either way (measured on SciFact; the recommendation then needs target + 0.03), hubs/crowded-out unreliable.
 
 **Exact search:** stream the corpus in blocks and keep a running top-K per query (merge per block with `argpartition`). Both queries and corpus are batched, so the score matrix stays under `max_block_mb` (default 256 MB, e.g. 1,024 queries × 64k rows). Scoring follows the index's metric (§5.2): cosine → normalize then inner product; dot → raw inner product; l2 → Euclidean; l1 → Manhattan. FAISS (`IndexFlatIP` / `IndexFlatL2`) is used where it fits; numpy otherwise.
 
@@ -176,19 +176,19 @@ LLM writer instruction: "Write the question a user would type to find this infor
 
 **F1 Shrink.** Grid:
 - dims ∈ {full, 1536, 1024, 768, 512, 256, 128} ∩ ≤ full;
-- precision ∈ {float32, float16, int8 (per-dim scalar, ranges from the data), binary (sign bit)};
+- precision ∈ {float32, float16, int8 (per-dim scalar, min/max ranges from up to 100k rows, same scheme as FAISS `QT_8bit`), binary (sign bit)};
 - rescore oversample ∈ {1, 2, 4, 8}, for int8/binary, rescored with float32 on the shortlist.
 
 After Matryoshka truncation, renormalize for `cosine` indexes (or when the originals are unit-length); for `dot`/`l2`, measure as-is. Binary codes approximate angle, so for `l2`/`dot` on unnormalized data the report notes that binary may lose more, and the grid still measures it.
 
-Speed: Shrink uses its own query sample (default 1,000). For each (dims, precision) cell, compute one top-(8k) shortlist, then derive oversample 1/2/4/8 from it, so each cell scans the corpus once.
+Speed: Shrink uses its own query sample (default 1,000; the first 1,000 of the check's query sample, so `smolvec check` reuses its exact search). One pass over the corpus builds a top-(8k) shortlist for every (dims, precision) cell; oversample 1/2/4/8 are derived from it. Queries stay float32 for float16/int8 (asymmetric, as FAISS and Qdrant scalar quantization do) and are binarised for binary (score = ±1 product = dims − 2 × Hamming).
 
 For each setting:
-- **overlap@k vs exact full-precision results**, strict and **tolerance-aware**: a compressed result counts as a hit if its full-precision score is within ε of the exact k-th score (ε = 1e-3 for cosine, scaled by score spread for other metrics). This stops identical chunks and near-ties from counting as losses. The recommendation uses tolerance-aware overlap.
+- **overlap@k vs exact full-precision results**, strict and **tolerance-aware**: a compressed result counts as a hit if its full-precision score is within ε of the exact k-th score (ε = `overlap_tolerance` = 1e-3 for cosine; for other metrics 1e-3 × the median |top-1 score|). This stops identical chunks and near-ties from counting as losses. The recommendation uses tolerance-aware overlap.
 - **Own-question hit rate**, if questions are available.
-- Memory, and estimated query latency.
+- Memory (vectors only), relative size (also the rough relative scan cost), and the disk needed to keep float32 originals for rescoring.
 
-Output: a Pareto chart, a **recommended setting** (cheapest with tolerance-aware overlap@10 ≥ 0.95 by default, configurable) with its query source, and config snippets for FAISS, Qdrant (`float16` datatype / quantization config), pgvector (`halfvec` / `bit` types) and Pinecone.
+Output: the Pareto set (memory, oversample and overlap; the chart comes with the report in Phase 6), a **recommended setting** (cheapest with tolerance-aware overlap@10 ≥ 0.95 by default, configurable; ties go to lower oversample, then more overlap) with its query source and a 95% interval, and config files for FAISS (always), Qdrant (`float16` datatype / quantization config + search params), pgvector (`halfvec` / `bit` expression indexes + a prepared search; pgvector has no int8 type, so int8 maps to `halfvec`) and Pinecone (a note). FAISS has no compressed L1 index, so the L1 snippet stores codes and decodes them to search.
 
 **Pinecone honesty:** storage precision isn't user-configurable on Pinecone. The only saving is fewer dimensions, which needs a Matryoshka-capable model and a **rebuild** of the index. For Pinecone sources, show only the dimension rows and say this plainly.
 
@@ -370,8 +370,8 @@ smolvec snapshot --source qdrant --collection docs [--mode auto|full|within] [--
 smolvec manifest ./docs --out manifest.json
 smolvec check <snapshot> [--sample-queries N] [--queries log.jsonl] [--embedder st:BAAI/bge-small-en-v1.5|gemini:gemini-embedding-001|none]
                            [--questions auto|local:<model>|gemini:<model>|sentence] [--allow-remote]
-                           [--trust-embedder] [--full-dedup] [--manifest manifest.json] [--out report/] [--yes]
-smolvec shrink <snapshot> [--target-overlap 0.95]       # F1 only, quick
+                           [--trust-embedder] [--full-dedup] [--no-shrink] [--manifest manifest.json] [--out report/] [--yes]
+smolvec shrink <snapshot> [--target-overlap 0.95] [--sample-queries N] [--out DIR] [--json FILE]   # F1 only
 smolvec diff <snapA> <snapB> [--gate --max-hit-drop 0.02 --max-new-hubs 10]
 smolvec ann-check --source ... (v1.1)  # asks before spending reads
 smolvec mcp                            # start MCP server (stdio)
@@ -481,7 +481,7 @@ Each phase ends with tests passing and a commit. Build test fixtures *with plant
 
 **Phase 3: Shrink (3 days)**
 - Quantizers (float16, int8 per-dim, binary sign + Hamming), Matryoshka truncation + renormalization, shortlist reuse for oversampling, tolerance-aware overlap, Pareto chart, recommended setting, config writers, Pinecone dimension-only view.
-- ✅ Overlap numbers on SciFact match a reference implementation. Config snippets are valid for each DB (load the Qdrant config and pgvector SQL in the docker DBs). Averaged over 5 seeds, full-mode overlap ≤ within-sample overlap + 0.01.
+- ✅ Overlap numbers on SciFact match a reference implementation. Config snippets are valid for each DB (load the Qdrant config and pgvector SQL in the CI service DBs). Averaged over 5 seeds, |full-mode − within-sample overlap| ≤ 0.03 per cell (revised 2026-12-07: the original "full ≤ within + 0.01" assumed within mode is always optimistic; on SciFact, dimension cuts and un-oversampled binary are 2–3 points pessimistic in within mode).
 
 **Phase 4: Text-aware checks (4 days)**
 - Embedders with presets and verification gate; question writers (sentence, local — model chosen here by benchmark, Gemini with `--allow-remote`); F5 reachability with four labels and cause tags; query-log input.

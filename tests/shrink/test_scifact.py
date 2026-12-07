@@ -85,8 +85,11 @@ def test_overlap_matches_faiss_on_scifact(model):
 
 
 @pytest.mark.parametrize("model", MODELS)
-def test_within_mode_is_not_pessimistic(model):
-    """Averaged over 5 seeds: full-mode overlap <= within-sample overlap + 0.01, per cell."""
+def test_within_mode_error_is_within_margin(model):
+    """Averaged over 5 seeds, |full-mode - within-sample overlap| <= 0.03 per cell.
+
+    Within mode is not one-sided: oversampled settings look better, dimension cuts worse
+    (owner decision 2026-12-07; smolvec adds a 0.03 margin to the target in within mode)."""
     corpus, ids = _load(model)
     cells = default_grid(corpus.shape[1])
     opts = ShrinkOptions()
@@ -107,4 +110,4 @@ def test_within_mode_is_not_pessimistic(model):
     for key in full[0]:
         f = np.mean([r[key].tolerant for r in full])
         w = np.mean([r[key].tolerant for r in within])
-        assert f <= w + 0.01, (key, f, w)
+        assert abs(f - w) <= ShrinkOptions().within_margin, (key, f, w)

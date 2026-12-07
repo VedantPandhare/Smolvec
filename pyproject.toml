@@ -52,6 +52,7 @@ bench = [
     "einops>=0.8",
     "sentence-transformers>=3.0",
     "torch>=2.4",
+    "transformers>=4.44,<5",  # nomic-embed-text's remote code needs transformers 4
 ]
 
 [tool.uv.sources]

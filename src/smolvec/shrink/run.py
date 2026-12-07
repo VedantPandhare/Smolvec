@@ -31,6 +31,9 @@ class ShrinkOptions:
     k: int = 10
     depth_factor: int = 8  # shortlist = depth_factor x k, enough for oversample 1/2/4/8
     target_overlap: float = 0.95
+    # within mode: overlap can be off by ~3 points either way (SciFact, 5 seeds), so the
+    # recommendation needs target + margin there (owner decision 2026-12-07)
+    within_margin: float = 0.03
     overlap_tolerance: float = 1e-3
     max_block_mb: int = 256
 
@@ -170,7 +173,10 @@ def run_shrink(
     )
     n_vectors = max(meta.source_count, meta.count)
     rows = sorted(make_rows(results, n_vectors, meta.dim), key=_sort_key)
-    rec = recommend(rows, opts.target_overlap)
+    required = opts.target_overlap
+    if meta.mode == "within":
+        required = min(1.0, opts.target_overlap + opts.within_margin)
+    rec = recommend(rows, required)
     target = Target(
         metric,
         meta.dim,
@@ -189,6 +195,7 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
         "queries": n_q,
         "k": opts.k,
         "target_overlap": opts.target_overlap,
+        "required_overlap": rec.target,  # target + within-mode margin
         "overlap_tolerance": opts.overlap_tolerance,
         "query_source": "pseudo",
         "recommended": {**row.to_dict(), "met_target": rec.met},
@@ -225,7 +232,7 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
                 "shrink",
                 "compression_opportunity",
                 [],
-                "high" if lo >= opts.target_overlap and n_q >= 1000 else "medium",
+                "high" if lo >= rec.target and n_q >= 1000 and meta.mode == "full" else "medium",
                 evidence,
                 fix,
             )
@@ -234,8 +241,7 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
     notes = []
     if not rec.met:
         notes.append(
-            f"No setting kept {opts.target_overlap:.0%} of top-{opts.k} results; keep the "
-            "current setting."
+            f"No setting kept {rec.target:.0%} of top-{opts.k} results; keep the current setting."
         )
     elif row.relative_size >= 1:
         notes.append("The original setting is already the cheapest one that meets the target.")
@@ -275,8 +281,10 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
     if meta.mode == "within":
         notes.insert(
             0,
-            f"within-sample estimate (p = {meta.sample_p:.1%}): Shrink looks optimistic, "
-            "because with fewer chunks compressed and exact results agree more often.",
+            f"within-sample estimate (p = {meta.sample_p:.1%}): Shrink numbers can be off by "
+            "about 3 points either way (on real data, oversampled settings looked better and "
+            "dimension cuts worse than on the full index), so the recommendation needs "
+            f"{rec.target:.0%} instead of {opts.target_overlap:.0%}.",
         )
     if not meta.complete:
         notes.insert(0, f"Snapshot is incomplete ({meta.note}).")
