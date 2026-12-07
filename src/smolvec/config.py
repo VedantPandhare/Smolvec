@@ -58,6 +58,31 @@ class ThresholdsConfig(BaseModel):
     hub_ratio: float = Field(10.0, gt=1)  # times the average k-occurrence
     target_overlap: float = Field(0.95, gt=0, le=1)  # Shrink: results to keep
     overlap_tolerance: float = Field(1e-3, ge=0, lt=1)  # Shrink: near-ties count as kept
+    embedder_verify_cosine: float = Field(0.99, gt=0, le=1)  # verification gate
+
+
+class EmbedderConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # auto: st:<model> when the snapshot records its embedding model, else none
+    kind: str = "auto"  # auto | st:<model> | gemini:<model> | none
+    preset: str = "auto"  # auto | e5 | bge | nomic | gemini | none
+    query_prefix: str = ""
+    document_prefix: str = ""
+    document_template: str = "{text}"
+    output_dimensionality: int = Field(0, ge=0)  # Gemini only; must match the index
+    verify: bool = True
+    trust_remote_code: bool = False  # some models (e.g. nomic) run code from their repo
+    requests_per_minute: float = Field(10, gt=0)  # remote embedders
+
+
+class QuestionsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str = "auto"  # auto | local:<model> | gemini:<model> | sentence
+    allow_remote: bool = False
+    requests_per_minute: float = Field(10, gt=0)  # remote writers
+    max_local_minutes: float = Field(30, gt=0)  # slower: prefer Gemini if remote is allowed
 
 
 class PineconeConfig(BaseModel):
@@ -73,6 +98,8 @@ class Config(BaseModel):
     sample: SampleConfig = SampleConfig()
     pinecone: PineconeConfig = PineconeConfig()
     thresholds: ThresholdsConfig = ThresholdsConfig()
+    embedder: EmbedderConfig = EmbedderConfig()
+    questions: QuestionsConfig = QuestionsConfig()
 
 
 def load_config(path: Path | None) -> Config:
@@ -111,6 +138,7 @@ records = ""                    # files: optional .parquet / .jsonl with id, tex
 [sample]
 mode = "auto"                   # auto | full | within
 queries = 5000
+reachability_chunks = 500       # own-question test sample
 chunks = 200000                 # within mode only
 
 [pinecone]
@@ -123,4 +151,18 @@ hub_min_count = 5
 hub_ratio = 10                  # a hub appears in >= 10x the average number of result lists
 target_overlap = 0.95           # Shrink recommends the cheapest setting keeping 95% of top-10
 overlap_tolerance = 0.001        # results within this score of the 10th count as kept
+embedder_verify_cosine = 0.99   # re-embedded chunks must match the stored vectors this well
+
+[embedder]                      # the model that built the index, used the same way
+kind = "auto"                   # auto | none | st:BAAI/bge-small-en-v1.5 | gemini:<model>
+preset = "auto"                 # auto | e5 | bge | nomic | gemini | none
+query_prefix = ""               # overrides the preset
+document_prefix = ""
+document_template = "{text}"    # e.g. "{title}\\n{text}" if your pipeline embedded titles
+output_dimensionality = 0       # Gemini only; must match the index
+
+[questions]                     # who writes each chunk's "own question"
+kind = "auto"                   # auto | local:<model> | gemini:<model> | sentence
+allow_remote = false            # Gemini needs this (or --allow-remote); key: GEMINI_API_KEY env
+requests_per_minute = 10        # remote rate limit (free tiers are low)
 """

@@ -9,6 +9,7 @@ from typing import Any, TypeVar
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TimeRemainingColumn
 
 from smolvec import __version__
@@ -205,6 +206,15 @@ def _print_checkup(checkup) -> None:
         )
         if result.check == "shrink":
             _print_shrink_table(result)
+        if result.check == "reachability" and "unreachable" in result.summary:
+            sm = result.summary
+            console.print(
+                f"  unreachable {sm['unreachable']['count']} ({sm['unreachable']['rate']:.1%}), "
+                f"crowded out {sm['crowded_out']['count']} ({sm['crowded_out']['rate']:.1%}) of "
+                f"{sm['sampled']} sampled chunks; own-question hit@{sm['k']} "
+                f"{sm['own_question_hit_rate']:.1%}",
+                markup=False,
+            )
         if result.findings:
             table = Table(show_header=True, header_style="bold")
             for col in ("kind", "chunks", "confidence", "evidence", "fix"):
@@ -217,7 +227,7 @@ def _print_checkup(checkup) -> None:
             if len(result.findings) > _MAX_ROWS_SHOWN:
                 console.print(f"  ... and {len(result.findings) - _MAX_ROWS_SHOWN} more")
         for note in result.notes:
-            console.print(f"  [dim]{note}[/dim]", markup=True, highlight=False)
+            console.print(f"  [dim]{escape(note)}[/dim]", markup=True, highlight=False)
 
 
 def _progress_bar():
@@ -328,10 +338,30 @@ def check_command(
         None, help="Where to write fix files (default .smolvec/reports/<snapshot>)."
     ),
     json_out: Path | None = typer.Option(None, "--json", help="Also write results as JSON."),
+    query_log: Path | None = typer.Option(
+        None, "--queries", help="Your query log (JSONL: query, optional vector, retrieved_ids)."
+    ),
+    embedder: str | None = typer.Option(
+        None, help="Model that built the index: st:<model> | gemini:<model> | none."
+    ),
+    questions: str | None = typer.Option(
+        None, help="Question writer: auto | local:<model> | gemini:<model> | sentence."
+    ),
+    allow_remote: bool = typer.Option(
+        False, "--allow-remote", help="Allow sending chunk text to a remote model API."
+    ),
+    trust_embedder: bool = typer.Option(
+        False, "--trust-embedder", help="Skip the embedder verification gate."
+    ),
+    text_only: bool = typer.Option(
+        False, "--text-only", help="Only the text-based checks (own-question test)."
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before long runs."),
 ) -> None:
-    """Run the vector checks: broken vectors, duplicates, hubs, mixed models, Shrink."""
+    """Run the checks: broken vectors, duplicates, hubs, mixed models, reachability, Shrink."""
     import json
+
+    import numpy as np
 
     from smolvec.checks.run import (
         VectorCheckOptions,
@@ -339,6 +369,9 @@ def check_command(
         run_vector_checks,
         search_passes,
     )
+    from smolvec.checks.text import TextCheckOptions, run_reachability
+    from smolvec.cli_text import plan_text_checks
+    from smolvec.querylog import hit_counts
     from smolvec.shrink.run import run_shrink
 
     cfg = load_config(config if config.exists() else None)
@@ -361,18 +394,77 @@ def check_command(
         seconds += estimate_shrink_seconds(
             meta.count, meta.dim, shrink_opts.queries, meta.source_type, reuse=True
         )
-    console.print(
-        f"Pre-flight: {meta.count:,} chunks x {meta.dim} dims, {n_q:,} queries, "
-        f"~{human_seconds(seconds)}"
+    console.print(f"Pre-flight: {meta.count:,} chunks x {meta.dim} dims, {n_q:,} queries")
+    setup = plan_text_checks(
+        snap,
+        cfg,
+        embedder_kind=embedder,
+        questions_kind=questions,
+        allow_remote=allow_remote,
+        trust_embedder=trust_embedder,
+        queries_path=query_log,
+        reachability_chunks=cfg.sample.reachability_chunks,
+        yes=yes,
+        confirm=lambda q: typer.confirm(q, default=False),
+        say=lambda line: console.print(line, markup=False, highlight=False),
+        cache_dir=Path(".smolvec") / "cache",
+        notify=lambda line: console.print(f"  {line}", markup=False, highlight=False),
     )
+    verification = setup.verification
+    if text_only and (setup.embedder is None or not (verification and verification.usable)):
+        why = verification.causes if verification else setup.notes
+        console.print("Text-based checks can't run: " + "; ".join(why or ["no embedder"]))
+        raise typer.Exit(2)
+    seconds += setup.seconds
+    console.print(f"  Estimated time: ~{human_seconds(seconds)}")
     _confirm_time(seconds, yes)
+    opts.log_queries = setup.log_vectors
 
     with _progress_bar() as progress:
         update = _updater(progress)
         checkup = run_vector_checks(snap, opts, update)
+        log_hits = None
+        if setup.log is not None:
+            log_hits = hit_counts(
+                setup.log,
+                snap.ids,
+                snap.vectors,
+                checkup.search["valid"],
+                meta.metric,
+                setup.log_vectors,
+                max_block_mb=opts.max_block_mb,
+            )
+        reach = run_reachability(
+            snap,
+            checkup,
+            embedder=setup.embedder,
+            verification=verification,
+            plan=setup.plan,
+            factory=setup.factory,
+            log_hits=log_hits,
+            opts=TextCheckOptions(
+                reachability_chunks=cfg.sample.reachability_chunks,
+                duplicate_cosine=t.duplicate_cosine,
+                max_block_mb=opts.max_block_mb,
+            ),
+            cache_dir=Path(".smolvec") / "cache",
+            progress=update,
+        )
+        reach.result.notes.extend(setup.notes + (setup.log.notes if setup.log else []))
+        if text_only:
+            checkup.results = []
+        checkup.results.append(reach.result)
         outcome = None
-        if shrink:
-            outcome = run_shrink(snap, shrink_opts, checkup=checkup, progress=update)
+        if shrink and not text_only:
+            sq, targets = None, None
+            if setup.log_vectors is not None and np.isfinite(setup.log_vectors).all(1).sum():
+                sq, shrink_opts.query_source = setup.log_vectors, "log"
+            elif reach.question_vectors is not None and reach.query_source:
+                sq, targets = reach.question_vectors, reach.rows
+                shrink_opts.query_source = reach.query_source
+            outcome = run_shrink(
+                snap, shrink_opts, checkup=checkup, progress=update, queries=sq, targets=targets
+            )
             checkup.results.append(outcome.result)
     _print_checkup(checkup)
     if outcome is not None:
@@ -423,7 +515,7 @@ def shrink_command(
     console.print(f"\n[bold]Shrink: {meta.name}[/bold]  metric {meta.metric}, mode {meta.mode}")
     _print_shrink_table(result)
     for note in result.notes:
-        console.print(f"  [dim]{note}[/dim]", markup=True, highlight=False)
+        console.print(f"  [dim]{escape(note)}[/dim]", markup=True, highlight=False)
     _write_shrink_configs(outcome, cfg, _report_dir(out, meta.name))
     if json_out:
         json_out.write_text(json.dumps(result.to_dict(), indent=2, default=str), "utf-8")

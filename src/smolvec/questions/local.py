@@ -10,6 +10,9 @@ from smolvec.questions.base import INSTRUCTION, LLMWriter
 
 # Chosen by scripts/bench_writers.py (docs/benchmarks.md, Phase 4).
 DEFAULT_LOCAL_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
+# Seconds per question on a laptop CPU, for the pre-flight (measured by the benchmark).
+SECONDS_PER_QUESTION = {"Qwen/Qwen2.5-0.5B-Instruct": 1.5}
+DEFAULT_SECONDS_PER_QUESTION = 4.0
 MAX_NEW_TOKENS = 48
 SYSTEM = INSTRUCTION + " Reply with the question only."
 
@@ -92,3 +95,8 @@ def local_available() -> bool:
     except ImportError:
         return False
     return True
+
+
+def local_seconds(model: str, n: int) -> float:
+    """Rough time to write `n` questions (retries add ~10%)."""
+    return 1.1 * n * SECONDS_PER_QUESTION.get(model, DEFAULT_SECONDS_PER_QUESTION)

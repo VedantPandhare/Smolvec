@@ -165,3 +165,37 @@ def _short(e: BaseException) -> str:
 
 
 __all__ = ["RemoteNotAllowed", "QuestionSet", "WriterPlan", "plan_writers", "write_questions"]
+
+
+def default_factory(*, rpm: float = 10, notify: Callable[[str], None] | None = None) -> Factory:
+    """Build writers by spec: "local:<model>", "gemini:<model>", "sentence"."""
+
+    def make(spec: str) -> QuestionWriter:
+        backend, _, model = spec.partition(":")
+        if backend == "sentence":
+            from smolvec.questions.sentence import SentenceWriter
+
+            return SentenceWriter()
+        if backend == "local":
+            from smolvec.questions.local import load_local
+
+            return load_local(model or DEFAULT_LOCAL_MODEL)
+        if backend == "gemini":
+            from smolvec.questions.gemini import load_gemini_writer
+
+            return load_gemini_writer(model or DEFAULT_GEMINI_MODEL, rpm=rpm, notify=notify)
+        raise ConfigError(f"unknown question writer {spec!r}")
+
+    return make
+
+
+def gemini_ready() -> bool:
+    """google-genai installed and GEMINI_API_KEY set (the key itself is never read here)."""
+    import importlib.util
+    import os
+
+    return (
+        bool(os.environ.get("GEMINI_API_KEY"))
+        and importlib.util.find_spec("google") is not None
+        and importlib.util.find_spec("google.genai") is not None
+    )

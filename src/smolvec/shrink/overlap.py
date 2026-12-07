@@ -22,6 +22,7 @@ class CellResult:
     oversample: int
     strict: float  # share of exact top-k ids recovered
     tolerant: float  # share of top-k slots filled with a result within eps of the k-th score
+    hit_rate: float | None = None  # share of questions whose own chunk is in the top-k
 
 
 def tolerance(metric: str, exact_scores: np.ndarray, tol: float) -> float:
@@ -95,7 +96,10 @@ def evaluate(
     tol: float = 1e-3,
     max_block_mb: int = 256,
     progress: Callable[[int, int], None] | None = None,
+    targets: np.ndarray | None = None,
 ) -> list[CellResult]:
+    """`targets[i]`: the corpus row query i should find (its own chunk), or -1; gives the
+    own-question hit rate per setting."""
     k = exact.k
     exact_idx = exact.indices
     finite = np.isfinite(exact.scores)
@@ -112,7 +116,8 @@ def evaluate(
     cells = list(lists)
     depth = max((lists[c][0].shape[1] for c in cells), default=0)
     plans = {c: OVERSAMPLES if c.precision in RESCORED else (1,) for c in cells}
-    acc = {(c, o): [0, 0, 0, 0] for c in cells for o in plans[c]}  # strict h/t, tol h/t
+    acc = {(c, o): [0, 0, 0, 0, 0] for c in cells for o in plans[c]}  # strict, tol, own hits
+    has_target = None if targets is None else np.asarray(targets, np.int64)
 
     per_query_bytes = max(1, len(cells) * depth * dim * 4 + 4 * depth * dim * 4)
     q_batch = int(max(1, min(n_q, max_block_mb * 2**20 // per_query_bytes)))
@@ -160,10 +165,20 @@ def evaluate(
                 h, t = overlap_tolerant(f_sc, kth[sl], eps, n_exact[sl])
                 a[2] += h
                 a[3] += t
+                if has_target is not None:
+                    tg = has_target[sl]
+                    a[4] += int(((f_idx == tg[:, None]).any(axis=1) & (tg >= 0)).sum())
         if progress:
             progress(q1, n_q)
 
+    n_targets = int((has_target >= 0).sum()) if has_target is not None else 0
     return [
-        CellResult(c, o, a[0] / a[1] if a[1] else 1.0, a[2] / a[3] if a[3] else 1.0)
+        CellResult(
+            c,
+            o,
+            a[0] / a[1] if a[1] else 1.0,
+            a[2] / a[3] if a[3] else 1.0,
+            a[4] / n_targets if n_targets else None,
+        )
         for (c, o), a in acc.items()
     ]

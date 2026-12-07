@@ -34,6 +34,8 @@ class VectorCheckOptions:
     hub_p_value: float = 1e-4
     hub_min_count: int = 5
     hub_ratio: float = 10.0
+    # real query vectors (from a query log): hubs are then measured on them (query source: log)
+    log_queries: np.ndarray | None = None
 
 
 @dataclass
@@ -130,21 +132,39 @@ def run_vector_checks(
         full_pairs=pairs,
         cosine_of_pair=cosine_of_pair,
     )
+    hub_ns, hub_queries, hub_source = ns_metric, queries, "pseudo"
+    if opts.log_queries is not None:
+        lq = np.asarray(opts.log_queries, np.float32)
+        lq = lq[np.isfinite(lq).all(axis=1)]
+        if len(lq):
+            hub_queries, hub_source = lq, "log"
+            hub_ns = exact_search(
+                vectors,
+                lq,
+                opts.k,
+                meta.metric,
+                valid=valid,
+                max_block_mb=opts.max_block_mb,
+                progress=stage("Searching (query log)"),
+            )
     hubs = check_hubs(
         ids,
-        ns_metric,
+        hub_ns,
         vectors,
         valid,
-        queries,
+        hub_queries,
         texts=texts,
         alpha=opts.hub_p_value,
         min_count=opts.hub_min_count,
         ratio=opts.hub_ratio,
     )
-    hubs.notes.append(
-        "query source: pseudo (chunk vectors used as queries). Real queries may behave "
-        "differently, especially for models with separate query and document modes."
-    )
+    if hub_source == "log":
+        hubs.notes.append(f"query source: log ({len(hub_queries):,} queries from your log).")
+    else:
+        hubs.notes.append(
+            "query source: pseudo (chunk vectors used as queries). Real queries may behave "
+            "differently, especially for models with separate query and document modes."
+        )
     mixed = check_mixed_model(ids, vectors, valid, metadata)
     results = [broken, duplicates, hubs, mixed]
 
@@ -170,7 +190,7 @@ def run_vector_checks(
         "usable_chunks": int(len(valid_rows)),
         "source_chunks": meta.source_count,
         "queries": int(n_q),
-        "query_source": "pseudo",
+        "query_source": hub_source,
         "k": opts.k,
         "full_dedup": opts.full_dedup,
     }

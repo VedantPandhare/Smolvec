@@ -37,9 +37,22 @@ class ShrinkOptions:
     # pseudo-queries (chunk vectors as queries) overstated binary on SciFact/nomic by ~3
     # points vs real queries; same margin, not stacked (owner decision 2026-12-07)
     pseudo_margin: float = 0.04
-    query_source: str = "pseudo"  # real queries arrive in Phase 4
+    # pseudo (chunk vectors) | sentence (sentence-writer questions; keeps the pseudo margin)
+    # | generated (LLM questions) | log (the user's query log): no margin for the last two
+    query_source: str = "pseudo"
     overlap_tolerance: float = 1e-3
     max_block_mb: int = 256
+
+
+QUERY_SOURCE_NOTES = {
+    "pseudo": "query source: pseudo (chunk vectors used as queries). Real queries may behave "
+    "differently, especially for models with separate query and document modes.",
+    "sentence": "query source: sentence-writer questions ({n}); they reuse the chunks' own "
+    "words, so they behave much like pseudo-queries.",
+    "generated": "query source: generated questions ({n}, one per sampled chunk, written by an "
+    "LLM and embedded with your model).",
+    "log": "query source: log ({n} queries from your query log).",
+}
 
 
 @dataclass
@@ -107,6 +120,7 @@ def measure(
     valid: np.ndarray | None = None,
     exact: NeighbourSet | None = None,
     progress: Progress | None = None,
+    targets: np.ndarray | None = None,
 ) -> list[CellResult]:
     """Overlap for every cell: exact search (unless given), shortlists, rescoring."""
 
@@ -147,6 +161,7 @@ def measure(
         tol=opts.overlap_tolerance,
         max_block_mb=opts.max_block_mb,
         progress=stage("Shrink: rescoring"),
+        targets=targets,
     )
 
 
@@ -156,7 +171,11 @@ def run_shrink(
     *,
     checkup: Any = None,
     progress: Progress | None = None,
+    queries: np.ndarray | None = None,
+    targets: np.ndarray | None = None,
 ) -> ShrinkOutcome:
+    """`queries`: real query vectors (log or generated questions) instead of chunk vectors;
+    `targets[i]`: the chunk question i was written for (-1 for log queries)."""
     opts = opts or ShrinkOptions()
     meta = snap.meta
     vectors, ids, metric = snap.vectors, snap.ids, meta.metric
@@ -165,11 +184,19 @@ def run_shrink(
     if valid is None:
         valid = vector_health(vectors)[0].valid
     valid_rows = np.flatnonzero(valid)
-    n_q = min(opts.queries, len(valid_rows))
-    q_rows = valid_rows[pick_queries([ids[r] for r in valid_rows], n_q)]
-    queries = np.asarray(vectors[q_rows], np.float32)
-
-    exact = _reuse(checkup, q_rows, opts.k, metric) if checkup is not None else None
+    if queries is None:
+        n_q = min(opts.queries, len(valid_rows))
+        q_rows = valid_rows[pick_queries([ids[r] for r in valid_rows], n_q)]
+        queries = np.asarray(vectors[q_rows], np.float32)
+        exact = _reuse(checkup, q_rows, opts.k, metric) if checkup is not None else None
+    else:
+        queries = np.asarray(queries, np.float32)
+        queries = queries[np.isfinite(queries).all(axis=1)][: opts.queries]
+        if targets is not None:
+            targets = np.asarray(targets, np.int64)[: len(queries)]
+        n_q = len(queries)
+        q_rows = np.full(n_q, -1, np.int64)  # external queries: nothing to exclude
+        exact = None
     reused = exact is not None
     renorm = metric == "cosine" or _unit_length(vectors, valid_rows)
     cells = default_grid(meta.dim, meta.source_type)
@@ -184,13 +211,14 @@ def run_shrink(
         valid=valid,
         exact=exact,
         progress=progress,
+        targets=targets,
     )
     n_vectors = max(meta.source_count, meta.count)
     rows = sorted(make_rows(results, n_vectors, meta.dim), key=_sort_key)
     margin = 0.0
     if meta.mode == "within":
         margin = max(margin, opts.within_margin)
-    if opts.query_source == "pseudo":
+    if opts.query_source in ("pseudo", "sentence"):
         margin = max(margin, opts.pseudo_margin)
     required = min(1.0, opts.target_overlap + margin)
     rec = recommend(rows, required)
@@ -291,13 +319,10 @@ def _result(meta, rows, rec, n_q, opts, renorm) -> CheckResult:
         f"{opts.overlap_tolerance:g} of the {opts.k}th score counts as kept (near-ties and "
         "identical chunks). Memory counts vectors only; index structures come on top."
     )
-    notes.append(
-        "query source: pseudo (chunk vectors used as queries). Real queries may behave "
-        "differently, especially for models with separate query and document modes."
-    )
+    notes.append(QUERY_SOURCE_NOTES[opts.query_source].format(n=n_q))
     if rec.target > opts.target_overlap:
         why = []
-        if opts.query_source == "pseudo":
+        if opts.query_source in ("pseudo", "sentence"):
             why.append("pseudo-queries can overstate binary settings (by ~3 points on real data)")
         if meta.mode == "within":
             why.append("within-mode numbers can be off by ~4 points either way")

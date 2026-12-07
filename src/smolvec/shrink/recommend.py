@@ -20,6 +20,7 @@ class ShrinkRow:
     memory_bytes: int  # index vectors in RAM
     relative_size: float  # vs float32 at full dims; also the rough relative scan cost
     originals_on_disk_bytes: int  # float32 vectors kept for rescoring (0 if no rescoring)
+    hit_rate: float | None = None  # own-question hit rate, when questions were used
 
     def to_dict(self) -> dict:
         return {
@@ -32,6 +33,7 @@ class ShrinkRow:
             "memory_bytes": self.memory_bytes,
             "relative_size": round(self.relative_size, 4),
             "originals_on_disk_bytes": self.originals_on_disk_bytes,
+            "own_question_hit_at_10": None if self.hit_rate is None else round(self.hit_rate, 4),
         }
 
 
@@ -58,6 +60,7 @@ def make_rows(results: Sequence[CellResult], n_vectors: int, full_dims: int) -> 
                 bpv * n_vectors,
                 bpv / full,
                 originals,
+                r.hit_rate,
             )
         )
     return rows

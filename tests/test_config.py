@@ -26,7 +26,7 @@ def test_unknown_key_in_known_section_is_an_error(tmp_path):
 
 def test_unknown_sections_are_ignored(tmp_path):
     f = tmp_path / "smolvec.toml"
-    f.write_text('[embedder]\nkind = "none"\n')
+    f.write_text('[report]\nformat = "html"\n')
     assert load_config(f) == Config()
 
 
