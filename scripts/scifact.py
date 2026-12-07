@@ -44,6 +44,25 @@ MODELS = {
         "max_seq_length": 256,  # owner decision 2026-12-07: ~1 h on a laptop CPU instead of ~2 h
         "approx_minutes": 60,
     },
+    # Phase 4 acceptance: e5 hit rate with prefixes > without (owner decision: 256 tokens)
+    "e5-small": {
+        "name": "intfloat/e5-small-v2",
+        "query_prefix": "query: ",
+        "doc_prefix": "passage: ",
+        "trust_remote_code": False,
+        "approx_mb": 135,
+        "max_seq_length": 256,
+        "approx_minutes": 12,
+    },
+    "e5-small-noprefix": {
+        "name": "intfloat/e5-small-v2",
+        "query_prefix": "",
+        "doc_prefix": "",
+        "trust_remote_code": False,
+        "approx_mb": 0,
+        "max_seq_length": 256,
+        "approx_minutes": 12,
+    },
 }
 
 
