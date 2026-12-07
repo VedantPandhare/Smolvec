@@ -17,7 +17,7 @@ from scipy.stats import poisson, skew
 from smolvec.checks.base import CheckResult, Finding
 from smolvec.engine.neighbours import NeighbourSet
 
-_BOILERPLATE = re.compile(
+BOILERPLATE = re.compile(
     r"cookie|copyright|all rights reserved|privacy policy|terms of (use|service)|"
     r"subscribe|sign in|log in|navigation|menu|click here",
     re.IGNORECASE,
@@ -118,7 +118,7 @@ def check_hubs(
                 causes.append("very short chunk")
             if median_len and len(text) > 4 * median_len:
                 causes.append("very long chunk")
-            if _BOILERPLATE.search(text):
+            if BOILERPLATE.search(text):
                 causes.append("possible boilerplate text")
         evidence = {
             "k_occurrence": int(counts[row]),
