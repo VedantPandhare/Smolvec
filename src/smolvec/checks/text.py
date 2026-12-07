@@ -65,7 +65,10 @@ def run_reachability(
     opts: TextCheckOptions | None = None,
     cache_dir: Path | None = None,
     progress: Progress | None = None,
+    rows: np.ndarray | None = None,
 ) -> TextOutcome:
+    """`rows`: test these chunks instead of an id-hash sample (diff: the same matched chunks
+    in both snapshots)."""
     opts = opts or TextCheckOptions()
     meta = snap.meta
     ids = snap.ids
@@ -113,7 +116,8 @@ def run_reachability(
             )
         )
     assert plan is not None and factory is not None
-    rows = reach_sample(ids, valid, texts, opts.reachability_chunks)
+    if rows is None:
+        rows = reach_sample(ids, valid, texts, opts.reachability_chunks)
     chunk_texts = [str(texts[r]) for r in rows]
     qs = write_questions(plan, chunk_texts, factory, cache_dir=cache_dir, progress=progress)
     have = [i for i, q in enumerate(qs.questions) if q]

@@ -356,6 +356,9 @@ def check_command(
     text_only: bool = typer.Option(
         False, "--text-only", help="Only the text-based checks (own-question test)."
     ),
+    manifest: Path | None = typer.Option(
+        None, help="Source manifest (smolvec manifest): find stale/orphan/missing chunks."
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before long runs."),
 ) -> None:
     """Run the checks: broken vectors, duplicates, hubs, mixed models, reachability, Shrink."""
@@ -369,8 +372,10 @@ def check_command(
         run_vector_checks,
         search_passes,
     )
+    from smolvec.checks.staleness import check_staleness, write_delete_list
     from smolvec.checks.text import TextCheckOptions, run_reachability
     from smolvec.cli_text import plan_text_checks
+    from smolvec.manifest import read_manifest
     from smolvec.querylog import hit_counts
     from smolvec.shrink.run import run_shrink
 
@@ -454,6 +459,18 @@ def check_command(
         if text_only:
             checkup.results = []
         checkup.results.append(reach.result)
+        stale = None
+        if manifest is not None and not text_only:
+            stale = check_staleness(
+                snap.ids,
+                snap.metadata(),
+                read_manifest(manifest),
+                source_field=cfg.source.source_id_field,
+                hash_field=cfg.source.content_hash_field,
+                mode=meta.mode,
+                sample_p=meta.sample_p,
+            )
+            checkup.results.append(stale)
         outcome = None
         if shrink and not text_only:
             sq, targets = None, None
@@ -469,6 +486,14 @@ def check_command(
     _print_checkup(checkup)
     if outcome is not None:
         _write_shrink_configs(outcome, cfg, _report_dir(out, meta.name))
+    if stale is not None:
+        path = write_delete_list(_report_dir(out, meta.name), stale)
+        if path:
+            console.print(
+                f"Orphan chunk list (review, then delete yourself): {path}",
+                markup=False,
+                highlight=False,
+            )
     if json_out:
         json_out.write_text(json.dumps(checkup.to_dict(), indent=2, default=str), "utf-8")
         console.print(f"\nWrote {json_out}")
@@ -520,3 +545,179 @@ def shrink_command(
     if json_out:
         json_out.write_text(json.dumps(result.to_dict(), indent=2, default=str), "utf-8")
         console.print(f"\nWrote {json_out}")
+
+
+@app.command("manifest")
+@_handle_errors
+def manifest_command(
+    folder: Path = typer.Argument(..., help="Folder with your source documents."),
+    out: Path = typer.Option(Path("manifest.json"), help="Where to write the manifest."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before large folders."),
+) -> None:
+    """Hash every source file: the manifest staleness checks compare against."""
+    import json
+
+    from smolvec.manifest import build_manifest, scan_folder
+
+    if not folder.is_dir():
+        raise ConfigError(f"not a folder: {folder}")
+    n, size = scan_folder(folder)
+    console.print(f"Pre-flight: {n:,} files, {human_bytes(size)} to read (nothing is uploaded)")
+    if size > 5 * 2**30 and not yes and not typer.confirm("Continue?", default=False):
+        console.print("Cancelled.")
+        raise typer.Exit(0)
+    manifest = build_manifest(folder)
+    out.write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+    console.print(f"Wrote {out} ({len(manifest):,} sources)", markup=False)
+
+
+@app.command("diff")
+@_handle_errors
+def diff_command(
+    snapshot_a: str = typer.Argument(..., metavar="SNAPSHOT_A", help="Before."),
+    snapshot_b: str = typer.Argument(..., metavar="SNAPSHOT_B", help="After."),
+    config: Path = typer.Option(Path("smolvec.toml"), help="Config file ([gate] limits)."),
+    root: Path = typer.Option(DEFAULT_ROOT, help="Where snapshots are stored."),
+    gate: bool = typer.Option(False, "--gate", help="Exit 1 if a [gate] limit is crossed."),
+    strict: bool = typer.Option(False, help="With --gate: unmeasured limits fail too."),
+    max_hit_drop: float | None = typer.Option(None, min=0, max=1),
+    min_overlap: float | None = typer.Option(None, min=0, max=1),
+    max_new_hubs: int | None = typer.Option(None, min=0),
+    max_new_duplicates: float | None = typer.Option(None, min=0, max=1),
+    max_new_broken: int | None = typer.Option(None, min=0),
+    queries: int | None = typer.Option(
+        None, "--sample-queries", min=1, help="Queries for the checks (default: auto)."
+    ),
+    embedder: str | None = typer.Option(
+        None, help="Also compare own-question hit rates with this embedder (st:/gemini:)."
+    ),
+    questions: str | None = typer.Option(None, help="Question writer (with --embedder)."),
+    allow_remote: bool = typer.Option(False, "--allow-remote"),
+    json_out: Path | None = typer.Option(None, "--json", help="Write results as JSON."),
+    markdown_out: Path | None = typer.Option(
+        None, "--markdown", help="Write a short markdown summary (for a PR comment)."
+    ),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before long runs."),
+) -> None:
+    """Compare two snapshots: what changed, how results moved, new hubs/duplicates."""
+    import json
+
+    from smolvec.checks.run import VectorCheckOptions, auto_queries, search_passes
+    from smolvec.diff import DIFF_QUERIES, GateThresholds, markdown, run_diff
+
+    cfg = load_config(config if config.exists() else None)
+    a = _open_snapshot(snapshot_a, root)
+    b = _open_snapshot(snapshot_b, root)
+    g = cfg.gate
+    pick = lambda flag, default: default if flag is None else flag  # noqa: E731
+    limits = GateThresholds(
+        pick(max_hit_drop, g.max_hit_drop),
+        pick(min_overlap, g.min_overlap),
+        pick(max_new_hubs, g.max_new_hubs),
+        pick(max_new_duplicates, g.max_new_duplicates),
+        pick(max_new_broken, g.max_new_broken),
+    )
+    t = cfg.thresholds
+    opts = VectorCheckOptions(
+        queries=queries,
+        max_block_mb=cfg.sample.max_block_mb,
+        duplicate_cosine=t.duplicate_cosine,
+        hub_p_value=t.hub_p_value,
+        hub_min_count=t.hub_min_count,
+        hub_ratio=t.hub_ratio,
+    )
+    seconds = 0.0
+    for s in (a, b):
+        n_q = auto_queries(s.meta.count, s.meta.dim, queries)
+        seconds += estimate_check_seconds(
+            s.meta.count, s.meta.dim, n_q, search_passes(s.meta.metric)
+        )
+        seconds += estimate_check_seconds(s.meta.count, s.meta.dim, DIFF_QUERIES, 1)
+    console.print(
+        f"Pre-flight: {a.meta.name} ({a.meta.count:,} chunks) vs {b.meta.name} "
+        f"({b.meta.count:,}), checks on both, ~{human_seconds(seconds)}"
+    )
+    hit_rates = _diff_hit_rates(a, b, cfg, embedder, questions, allow_remote, yes)
+    _confirm_time(seconds, yes)
+    with _progress_bar() as progress:
+        result = run_diff(
+            a,
+            b,
+            thresholds=limits,
+            strict=strict,
+            vector_opts=opts,
+            hit_rates=hit_rates(_updater(progress)) if hit_rates else None,
+            max_block_mb=cfg.sample.max_block_mb,
+            progress=_updater(progress),
+        )
+    console.print(markdown(result), markup=False, highlight=False)
+    if json_out:
+        json_out.write_text(json.dumps(result.to_dict(), indent=2, default=str), "utf-8")
+        console.print(f"Wrote {json_out}", markup=False)
+    if markdown_out:
+        markdown_out.write_text(markdown(result), "utf-8")
+        console.print(f"Wrote {markdown_out}", markup=False)
+    if gate and result.gate_failed:
+        failed = [x["threshold"] for x in result.gate if x["status"] == "fail"]
+        console.print(f"[red]Gate failed:[/red] {', '.join(failed)}")
+        raise typer.Exit(1)
+
+
+def _diff_hit_rates(a, b, cfg, embedder, questions, allow_remote, yes):
+    """A callable giving (hit rate A, hit rate B) on the same matched chunks, or None."""
+    if not embedder or embedder == "none":
+        return None
+    import numpy as np
+
+    from smolvec.checks.reachability import reach_sample
+    from smolvec.checks.text import TextCheckOptions, run_reachability
+    from smolvec.cli_text import plan_text_checks
+    from smolvec.diff import match_snapshots
+
+    say = lambda line: console.print(line, markup=False, highlight=False)  # noqa: E731
+    setups = [
+        plan_text_checks(
+            s,
+            cfg,
+            embedder_kind=embedder,
+            questions_kind=questions,
+            allow_remote=allow_remote,
+            trust_embedder=False,
+            queries_path=None,
+            reachability_chunks=cfg.sample.reachability_chunks,
+            yes=yes,
+            confirm=lambda q: typer.confirm(q, default=False),
+            say=say,
+            cache_dir=Path(".smolvec") / "cache",
+        )
+        for s in (a, b)
+    ]
+    if not all(st.verification and st.verification.usable and st.plan for st in setups):
+        say("  Own-question hit rate not compared (embedder unusable on one snapshot).")
+        return None
+
+    def run(update):
+        m = match_snapshots(a.ids, b.ids, a.texts(), b.texts())
+        valid = np.isfinite(np.asarray(a.vectors)[m.a_rows]).all(axis=1)
+        ids = [a.ids[r] for r in m.a_rows]
+        pick = reach_sample(
+            ids, valid, [a.texts()[r] for r in m.a_rows], cfg.sample.reachability_chunks
+        )
+        rates = []
+        for snap, st, rows in ((a, setups[0], m.a_rows[pick]), (b, setups[1], m.b_rows[pick])):
+            out = run_reachability(
+                snap,
+                None,
+                embedder=st.embedder,
+                verification=st.verification,
+                plan=st.plan,
+                factory=st.factory,
+                opts=TextCheckOptions(max_block_mb=cfg.sample.max_block_mb),
+                cache_dir=Path(".smolvec") / "cache",
+                progress=update,
+                rows=rows,
+            )
+            rates.append(out.result.summary.get("own_question_hit_rate") or 0.0)
+        return rates[0], rates[1]
+
+    return run

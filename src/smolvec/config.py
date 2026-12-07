@@ -85,6 +85,16 @@ class QuestionsConfig(BaseModel):
     max_local_minutes: float = Field(30, gt=0)  # slower: prefer Gemini if remote is allowed
 
 
+class GateConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_hit_drop: float = Field(0.02, ge=0, le=1)  # own-question hit rate, if measured
+    min_overlap: float = Field(0.90, ge=0, le=1)  # mean top-10 overlap of shared chunks
+    max_new_hubs: int = Field(10, ge=0)
+    max_new_duplicates: float = Field(0.01, ge=0, le=1)  # duplicate-rate increase
+    max_new_broken: int = Field(0, ge=0)
+
+
 class PineconeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -100,6 +110,7 @@ class Config(BaseModel):
     thresholds: ThresholdsConfig = ThresholdsConfig()
     embedder: EmbedderConfig = EmbedderConfig()
     questions: QuestionsConfig = QuestionsConfig()
+    gate: GateConfig = GateConfig()
 
 
 def load_config(path: Path | None) -> Config:
@@ -160,6 +171,13 @@ query_prefix = ""               # overrides the preset
 document_prefix = ""
 document_template = "{text}"    # e.g. "{title}\\n{text}" if your pipeline embedded titles
 output_dimensionality = 0       # Gemini only; must match the index
+
+[gate]                          # smolvec diff --gate: exit 1 when a limit is crossed
+max_hit_drop = 0.02             # own-question hit rate may drop 2 points (if measured)
+min_overlap = 0.90              # mean top-10 overlap of chunks in both snapshots
+max_new_hubs = 10
+max_new_duplicates = 0.01       # duplicate-rate increase
+max_new_broken = 0
 
 [questions]                     # who writes each chunk's "own question"
 kind = "auto"                   # auto | local:<model> | gemini:<model> | sentence
