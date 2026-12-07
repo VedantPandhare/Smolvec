@@ -244,6 +244,12 @@ def check_reachability(
             "chunks easier to find than real questions do. Use a local LLM writer "
             "(smolvec[local]) or --allow-remote for a fair test."
         )
+    elif query_source == "generated":
+        out_notes.append(
+            "LLM-written questions find their chunk more easily than real users do (on SciFact: "
+            "100% vs 86.5% for the real test queries), so a chunk its own question misses is a "
+            "strong signal, while a pass does not prove users find it."
+        )
     out_notes.append(
         f"Own-question test on {n} sampled chunks: exact top-{ns.k} search of the whole index."
     )

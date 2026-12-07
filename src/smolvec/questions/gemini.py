@@ -12,7 +12,7 @@ from typing import Any
 from smolvec.questions.base import INSTRUCTION, LLMWriter
 from smolvec.remote import RemoteCaller, gemini_client
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_RPM = 10
 PER_REQUEST = 10
 SYSTEM = (

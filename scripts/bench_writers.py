@@ -1,7 +1,7 @@
 """Benchmark question writers on SciFact (manual, dev only; Phase 4 Task 9).
 
     uv run --group bench python scripts/bench_writers.py [--yes] [--chunks 200]
-        [--models Qwen/Qwen2.5-0.5B-Instruct,...] [--gemini gemini-2.5-flash-lite]
+        [--models Qwen/Qwen2.5-0.5B-Instruct,...] [--gemini gemini-3.5-flash-lite]
 
 For 200 SciFact chunks that have real test queries, each writer writes one question per
 chunk. We measure:
