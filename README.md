@@ -2,7 +2,7 @@
 
 A read-only checkup for vector databases used in RAG. It shows how far you can **shrink** your index without losing retrieval quality, and finds the chunks that are broken, duplicated, stale, crowded out or impossible to retrieve.
 
-> **Status:** early development (Phase 6). Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate and the HTML report work. See [SPEC.md](SPEC.md) for the design.
+> **Status:** early development (Phase 7). Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate, the HTML report, the MCP server and the Claude Code plugin work. See [SPEC.md](SPEC.md) for the design.
 
 ## Quickstart: a report in about a minute
 
@@ -59,6 +59,15 @@ Only high-confidence findings go into these lists. Near-duplicates and hubs stay
 Before reading anything, `smolvec snapshot` shows a pre-flight estimate of disk, memory and time, and asks first if the run is large. Secrets come only from environment variables (`QDRANT_API_KEY`, `DATABASE_URL`, `PINECONE_API_KEY`, `GEMINI_API_KEY`). Model downloads and remote calls are listed and confirmed first. Pinecone reads cost money: smolvec estimates the read units first, asks before reading, and never goes over `[pinecone] max_read_units`.
 
 Speed: about 40 s for 200k × 768 chunks and 3.5 min for 1M × 768 on a laptop ([benchmarks](docs/benchmarks.md)).
+
+## In Claude Code (and other MCP clients)
+
+```text
+/plugin marketplace add VedantPandhare/Smolvec
+/plugin install smolvec@smolvec
+```
+
+Then ask "check my Chroma collection docs". The plugin runs the smolvec MCP server and adds the `/index-checkup` and `/shrink` skills. Costly steps return an estimate first, and the assistant asks you before it confirms them. No tool writes to your database. Remote models stay off unless you set `[questions] allow_remote = true` yourself. For other MCP clients, run `smolvec mcp` over stdio (`pip install "smolvec[mcp]"`). Tools and rules: [docs/mcp.md](docs/mcp.md).
 
 ## Development
 

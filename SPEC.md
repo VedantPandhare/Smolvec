@@ -508,6 +508,12 @@ Each phase ends with tests passing and a commit. Build test fixtures *with plant
 **Phase 7: MCP + Claude Code plugin (2 days)**
 - FastMCP server exposing the §8 tools. Plugin folder plus marketplace entry.
 - ✅ Works from Claude Code: "check my Chroma collection X" produces a summary and fixes. `claude plugin validate` passes.
+- Built 2026-12-08 on the `mcp` Python SDK 2.3 (`MCPServer`; the SDK renamed FastMCP). Owner decisions:
+  - remote models only via the user's `allow_remote` config, with no tool argument for it;
+  - findings carry 200-character previews, which `include_text=false` removes;
+  - the plugin installs all DB adapters through `uvx`, from GitHub until the PyPI release.
+- Costly tools return the estimate unless called with `confirm=true`. The CLI and the MCP server share `smolvec.service`, so both go through the same pre-flight check. Errors are scrubbed of URL passwords and secret env values.
+- Headless end-to-end run against a Chroma collection: see docs/mcp.md. `claude plugin validate` passes for the plugin and the marketplace.
 
 **Phase 8: Release & deploy (2 days)** — see §10.
 - ✅ `pip install smolvec` works on a fresh machine. The Action runs in a demo repo. The HF Space is live.

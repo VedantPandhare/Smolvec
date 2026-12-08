@@ -156,3 +156,13 @@ The newest `mcp` Python SDK renamed `FastMCP` to `MCPServer` (`from mcp.server i
 ## Estimate
 
 About 1–1.5 hours of build time, plus a 10-minute test run. Task 2 (the refactor) is the largest part.
+
+## Outcome (2026-12-08)
+
+- All five tasks are built.
+- `smolvec.service` now holds the plan and run logic. The CLI keeps its prompts and printing.
+- `mcp_server.py` uses SDK 2.3 (`MCPServer`, `ToolError`, `ToolAnnotations`). Long work runs in a worker thread, and its progress goes out as a growing counter with the stage in the message.
+- Tests: `tests/test_mcp.py` covers every tool through the in-memory client, plus a stdio launch of `smolvec mcp`. `tests/test_plugin.py` covers the plugin files.
+- `claude plugin validate` passes for `./plugin` and for the repo marketplace.
+- The headless Claude Code run against a Chroma collection produced the expected summary and the fix files (docs/mcp.md).
+- One deviation: Chroma rejects NaN and Inf vectors, so the end-to-end collection had no NaN/Inf rows. Those cases stay covered by the files-source tests.
