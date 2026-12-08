@@ -13,23 +13,15 @@ from rich.markup import escape
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, TimeRemainingColumn
 
 from smolvec import __version__
-from smolvec.adapters import open_source
 from smolvec.config import TEMPLATE, load_config
 from smolvec.errors import ConfigError, PreflightStop, SmolvecError
 from smolvec.preflight import (
     CONFIRM_SECONDS,
-    ModeDecision,
-    choose_mode,
     estimate_check_seconds,
-    estimate_snapshot,
     human_bytes,
     human_seconds,
     machine_resources,
-    pinecone_fit,
-    pinecone_read_units,
 )
-from smolvec.preflight import check as preflight_check
-from smolvec.shrink.run import estimate_shrink_seconds
 from smolvec.snapshot import DEFAULT_ROOT, Snapshot, take_snapshot
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Checkup for RAG vector DBs.")
@@ -97,58 +89,17 @@ def snapshot(
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask; hard stops still apply."),
 ) -> None:
     """Copy an index into a local snapshot (read-only)."""
+    from smolvec import service
+
     cfg = load_config(config if config.exists() else None)
     overrides = {"type": source, "collection": collection, "path": path, "url": url}
-    overrides = {k: v for k, v in overrides.items() if v is not None}
-    try:
-        src = cfg.source.model_validate({**cfg.source.model_dump(), **overrides})
-    except ValueError as e:
-        raise ConfigError(str(e)) from e
-    cap = cfg.pinecone.max_read_units
-    adapter = open_source(src, max_read_units=cap)
-    info = adapter.describe()
-    decision = choose_mode(
-        info.source_type, info.count, info.dim, mode or cfg.sample.mode, cfg.sample.chunks
-    )
-    if info.source_type == "pinecone" and pinecone_read_units(info.count, decision.sample_p) > cap:
-        p_fit = pinecone_fit(info.count, cap)
-        if p_fit is None:
-            need = pinecone_read_units(info.count, 0.0)
-            raise PreflightStop(
-                f"listing the index alone needs ~{need:,} read units, over max_read_units = "
-                f"{cap:,}. Raise [pinecone] max_read_units to continue."
-            )
-        decision = ModeDecision(
-            "within", p_fit, decision.tier, f"sample lowered to fit max_read_units = {cap:,}"
-        )
-    estimate = estimate_snapshot(
-        info.source_type, info.count, info.dim, decision.sample_p, batch_size
-    )
-    free_disk, available_ram = machine_resources(out)
-    pf = preflight_check(
-        estimate,
-        free_disk=free_disk,
-        available_ram=available_ram,
-        batch_size=batch_size,
-        dim=info.dim,
-        max_read_units=cap if info.source_type == "pinecone" else None,
-    )
-
-    console.print(
-        f"Pre-flight: {info.count:,} chunks x {info.dim} dims, metric {info.metric} "
-        f"({info.source_type}: {info.collection})"
-    )
-    console.print(f"  Mode:  {decision.mode} ({decision.reason}), p = {decision.sample_p:.2%}")
-    for line in pf.lines():
-        console.print(f"  {line}")
-    for warning in pf.warnings:
-        console.print(f"  [yellow]! {warning}[/yellow]")
-    if pf.stop:
-        raise PreflightStop(pf.stop)
-    if pf.needs_confirm and not yes and not typer.confirm("Continue?", default=False):
+    plan = service.plan_snapshot(cfg, overrides, mode, out, batch_size)
+    console.print(f"Pre-flight: {plan.lines[0]}", markup=False, highlight=False)
+    for line in plan.lines[1:]:
+        console.print(f"  {line}", markup=False, highlight=False)
+    if plan.preflight.needs_confirm and not yes and not typer.confirm("Continue?", default=False):
         console.print("Cancelled.")
         raise typer.Exit(0)
-
     with Progress(
         "[progress.description]{task.description}",
         BarColumn(),
@@ -157,30 +108,19 @@ def snapshot(
         console=console,
         transient=True,
     ) as progress:
-        task = progress.add_task("Reading", total=info.count)
-        snap = take_snapshot(
-            adapter,
-            root=out,
-            name=name,
-            mode=decision.mode,
-            sample_p=decision.sample_p,
-            batch_size=pf.batch_size,
-            progress=lambda n: progress.update(task, completed=n),
+        task = progress.add_task("Reading", total=plan.info.count)
+        snap = service.run_snapshot(
+            plan, out=out, name=name, progress=lambda n: progress.update(task, completed=n)
         )
-    if hasattr(adapter, "close"):
-        adapter.close()
     console.print(f"[green]Snapshot written:[/green] {snap.path} ({snap.meta.count:,} chunks)")
     if not snap.meta.complete:
         console.print(f"[yellow]! {snap.meta.note}[/yellow]")
 
 
 def _open_snapshot(ref: str, root: Path) -> Snapshot:
-    path = Path(ref)
-    if not (path / "meta.json").exists():
-        path = root / ref
-    if not (path / "meta.json").exists():
-        raise ConfigError(f"no snapshot {ref!r} (looked in . and {root})")
-    return Snapshot.open(path)
+    from smolvec.service import open_snapshot
+
+    return open_snapshot(ref, root)
 
 
 _MAX_ROWS_SHOWN = 8
@@ -258,52 +198,6 @@ def _confirm_time(seconds: float, yes: bool) -> None:
         raise typer.Exit(0)
 
 
-def _shrink_options(cfg, queries: int | None, max_block_mb: int | None, target: float | None):
-    from smolvec.shrink.run import ShrinkOptions
-
-    return ShrinkOptions(
-        queries=queries or cfg.sample.shrink_queries,
-        target_overlap=target if target is not None else cfg.thresholds.target_overlap,
-        overlap_tolerance=cfg.thresholds.overlap_tolerance,
-        max_block_mb=max_block_mb or cfg.sample.max_block_mb,
-    )
-
-
-def _write_fixes(checkup, outcome, cfg, out: Path) -> list[dict]:
-    """fixes/: id lists and compression configs, replacing an earlier run's files."""
-    from smolvec.fixes.writers import clear_fixes, write_fixes
-
-    clear_fixes(out)
-    configs = _write_shrink_configs(outcome, cfg, out) if outcome is not None else []
-    entries = write_fixes(out, checkup.results, configs)
-    lists = [e for e in entries if e["count"]]
-    if lists:
-        console.print("Fix lists (review, then apply yourself; smolvec never changes your DB):")
-        for e in lists:
-            console.print(f"  {out / e['path']}  ({e['count']} ids)", markup=False, highlight=False)
-    return entries
-
-
-def _write_shrink_configs(outcome, cfg, out: Path) -> list[Path]:
-    import dataclasses
-
-    from smolvec.shrink.configs import write_configs
-
-    target = outcome.target
-    if cfg.source.type == target.source_type:
-        target = dataclasses.replace(
-            target,
-            collection=cfg.source.collection or target.collection,
-            vector_name=cfg.source.vector_name or "",
-            vector_field=cfg.source.vector_field or target.vector_field,
-        )
-    paths = write_configs(out / "fixes", outcome.recommendation.row, target)
-    console.print("Config files (review before applying; smolvec never changes your DB):")
-    for path in paths:
-        console.print(f"  {path}", markup=False, highlight=False)
-    return paths
-
-
 def _print_shrink_table(result) -> None:
     from rich.table import Table
 
@@ -335,7 +229,9 @@ def _print_shrink_table(result) -> None:
 
 
 def _report_dir(out: Path | None, snapshot_name: str) -> Path:
-    return out if out is not None else Path(".smolvec") / "reports" / snapshot_name
+    from smolvec.service import report_dir
+
+    return report_dir(out, snapshot_name)
 
 
 def _open_in_browser(path: Path) -> None:
@@ -344,63 +240,32 @@ def _open_in_browser(path: Path) -> None:
     webbrowser.open(path.resolve().as_uri())
 
 
-def _preview_texts(checkup, snap: Snapshot) -> dict[str, str | None]:
-    """Stored text of the chunks a finding lists first (the report previews a few each)."""
-    from smolvec.report.build import PREVIEW_CHUNKS
-
-    wanted = {
-        cid
-        for r in checkup.results
-        for f in r.findings
-        for cid in f.chunk_ids[: 2 * PREVIEW_CHUNKS]
-    }
-    texts = snap.texts() if wanted else None
-    if not texts:
-        return {}
-    return {cid: texts[i] for i, cid in enumerate(snap.ids) if cid in wanted}
-
-
-def _write_report(
-    checkup,
-    snap: Snapshot,
-    out: Path,
-    fixes: list[dict],
-    *,
-    no_text: bool,
-    json_out: Path | None,
-    open_report: bool,
-) -> Path:
-    """report.json + report.html in `out`; returns the HTML path."""
-    from smolvec.report.build import build_report
-
-    texts = None if no_text else _preview_texts(checkup, snap)
-    report = build_report(checkup, snap.meta, texts=texts, fixes=fixes)
-    return _save_report(report, out, json_out=json_out, open_report=open_report)
+def _announce_outputs(outputs, *, open_report: bool) -> None:
+    if outputs.configs:
+        console.print("Config files (review before applying; smolvec never changes your DB):")
+        for path in outputs.configs:
+            console.print(f"  {path}", markup=False, highlight=False)
+    lists = [e for e in outputs.fixes if e["count"]]
+    if lists:
+        console.print("Fix lists (review, then apply yourself; smolvec never changes your DB):")
+        for e in lists:
+            console.print(
+                f"  {outputs.folder / e['path']}  ({e['count']} ids)", markup=False, highlight=False
+            )
+    _announce_report(outputs.report, outputs.folder, outputs.html, open_report=open_report)
 
 
-def _save_report(report: dict, out: Path, *, json_out: Path | None, open_report: bool) -> Path:
-    import json
-
-    from smolvec.report.render import render_html
-
-    out.mkdir(parents=True, exist_ok=True)
-    body = json.dumps(report, indent=2, ensure_ascii=False)
-    (out / "report.json").write_text(body, encoding="utf-8")
-    html = out / "report.html"
-    html.write_text(render_html(report), encoding="utf-8")
-    if json_out is not None:
-        json_out.write_text(body, encoding="utf-8")
+def _announce_report(report: dict, folder: Path, html: Path, *, open_report: bool) -> None:
     console.print(f"\nReport: {html}", markup=False, highlight=False)
     if report["contains_text"]:
         console.print(
             "  It contains chunk text. For a copy to share: smolvec report "
-            f"{out / 'report.json'} --no-text --out <folder>",
+            f"{folder / 'report.json'} --no-text --out <folder>",
             markup=False,
             highlight=False,
         )
     if open_report:
         _open_in_browser(html)
-    return html
 
 
 @app.command("check")
@@ -449,138 +314,43 @@ def check_command(
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before long runs."),
 ) -> None:
     """Run the checks: broken vectors, duplicates, hubs, mixed models, reachability, Shrink."""
-
-    import numpy as np
-
-    from smolvec.checks.run import (
-        VectorCheckOptions,
-        auto_queries,
-        run_vector_checks,
-        search_passes,
-    )
-    from smolvec.checks.staleness import check_staleness
-    from smolvec.checks.text import TextCheckOptions, run_reachability
-    from smolvec.cli_text import plan_text_checks
-    from smolvec.manifest import read_manifest
-    from smolvec.querylog import hit_counts
-    from smolvec.shrink.run import run_shrink
+    from smolvec import service
 
     cfg = load_config(config if config.exists() else None)
     snap = _open_snapshot(snapshot_ref, root)
-    meta = snap.meta
-    t = cfg.thresholds
-    opts = VectorCheckOptions(
+    req = service.CheckRequest(
         queries=queries,
-        max_block_mb=max_block_mb or cfg.sample.max_block_mb,
         full_dedup=full_dedup,
-        duplicate_cosine=t.duplicate_cosine,
-        hub_p_value=t.hub_p_value,
-        hub_min_count=t.hub_min_count,
-        hub_ratio=t.hub_ratio,
-    )
-    shrink_opts = _shrink_options(cfg, None, max_block_mb, None)
-    n_q = auto_queries(meta.count, meta.dim, queries)
-    seconds = estimate_check_seconds(meta.count, meta.dim, n_q, search_passes(meta.metric))
-    if shrink:
-        seconds += estimate_shrink_seconds(
-            meta.count, meta.dim, shrink_opts.queries, meta.source_type, reuse=True
-        )
-    console.print(f"Pre-flight: {meta.count:,} chunks x {meta.dim} dims, {n_q:,} queries")
-    setup = plan_text_checks(
-        snap,
-        cfg,
-        embedder_kind=embedder,
-        questions_kind=questions,
+        shrink=shrink,
+        max_block_mb=max_block_mb,
+        embedder=embedder,
+        questions=questions,
         allow_remote=allow_remote,
         trust_embedder=trust_embedder,
-        queries_path=query_log,
-        reachability_chunks=cfg.sample.reachability_chunks,
+        text_only=text_only,
+        manifest=manifest,
+        query_log=query_log,
+        no_text=no_text,
+    )
+    console.print(f"Pre-flight: {snap.meta.count:,} chunks x {snap.meta.dim} dims")
+    plan = service.plan_check(
+        snap,
+        cfg,
+        req,
         yes=yes,
         confirm=lambda q: typer.confirm(q, default=False),
         say=lambda line: console.print(line, markup=False, highlight=False),
-        cache_dir=Path(".smolvec") / "cache",
         notify=lambda line: console.print(f"  {line}", markup=False, highlight=False),
     )
-    verification = setup.verification
-    if text_only and (setup.embedder is None or not (verification and verification.usable)):
-        why = verification.causes if verification else setup.notes
-        console.print("Text-based checks can't run: " + "; ".join(why or ["no embedder"]))
-        raise typer.Exit(2)
-    seconds += setup.seconds
-    console.print(f"  Estimated time: ~{human_seconds(seconds)}")
-    _confirm_time(seconds, yes)
-    opts.log_queries = setup.log_vectors
-
+    console.print(f"  {plan.queries:,} queries. Estimated time: ~{human_seconds(plan.seconds)}")
+    _confirm_time(plan.seconds, yes)
     with _progress_bar() as progress:
-        update = _updater(progress)
-        checkup = run_vector_checks(snap, opts, update)
-        log_hits = None
-        if setup.log is not None:
-            log_hits = hit_counts(
-                setup.log,
-                snap.ids,
-                snap.vectors,
-                checkup.search["valid"],
-                meta.metric,
-                setup.log_vectors,
-                max_block_mb=opts.max_block_mb,
-            )
-        reach = run_reachability(
-            snap,
-            checkup,
-            embedder=setup.embedder,
-            verification=verification,
-            plan=setup.plan,
-            factory=setup.factory,
-            log_hits=log_hits,
-            opts=TextCheckOptions(
-                reachability_chunks=setup.chunks or cfg.sample.reachability_chunks,
-                duplicate_cosine=t.duplicate_cosine,
-                max_block_mb=opts.max_block_mb,
-            ),
-            cache_dir=Path(".smolvec") / "cache",
-            progress=update,
-        )
-        reach.result.notes.extend(setup.notes + (setup.log.notes if setup.log else []))
-        if text_only:
-            checkup.results = []
-        checkup.results.append(reach.result)
-        stale = None
-        if manifest is not None and not text_only:
-            stale = check_staleness(
-                snap.ids,
-                snap.metadata(),
-                read_manifest(manifest),
-                source_field=cfg.source.source_id_field,
-                hash_field=cfg.source.content_hash_field,
-                mode=meta.mode,
-                sample_p=meta.sample_p,
-            )
-            checkup.results.append(stale)
-        outcome = None
-        if shrink and not text_only:
-            sq, targets = None, None
-            if setup.log_vectors is not None and np.isfinite(setup.log_vectors).all(1).sum():
-                sq, shrink_opts.query_source = setup.log_vectors, "log"
-            elif reach.question_vectors is not None and reach.query_source:
-                sq, targets = reach.question_vectors, reach.rows
-                shrink_opts.query_source = reach.query_source
-            outcome = run_shrink(
-                snap, shrink_opts, checkup=checkup, progress=update, queries=sq, targets=targets
-            )
-            checkup.results.append(outcome.result)
-    _print_checkup(checkup)
-    report_dir = _report_dir(out, meta.name)
-    fixes = _write_fixes(checkup, outcome, cfg, report_dir)
-    _write_report(
-        checkup,
-        snap,
-        report_dir,
-        fixes,
-        no_text=no_text,
-        json_out=json_out,
-        open_report=open_report,
+        run = service.run_check(plan, _updater(progress))
+    _print_checkup(run.checkup)
+    outputs = service.write_outputs(
+        run, snap, cfg, _report_dir(out, snap.meta.name), no_text=no_text, json_copy=json_out
     )
+    _announce_outputs(outputs, open_report=open_report)
 
 
 @app.command("shrink")
@@ -606,41 +376,28 @@ def shrink_command(
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before long runs."),
 ) -> None:
     """Shrink only: how far the index can be compressed and still keep its results."""
-    from smolvec.checks.run import Checkup
-    from smolvec.shrink.run import run_shrink
+    from smolvec import service
 
     cfg = load_config(config if config.exists() else None)
     snap = _open_snapshot(snapshot_ref, root)
     meta = snap.meta
-    opts = _shrink_options(cfg, queries, max_block_mb, target_overlap)
-    n_q = min(opts.queries, meta.count)
-    seconds = estimate_shrink_seconds(meta.count, meta.dim, n_q, meta.source_type)
+    opts, n_q, seconds = service.plan_shrink(snap, cfg, queries, target_overlap, max_block_mb)
     console.print(
         f"Pre-flight: {meta.count:,} chunks x {meta.dim} dims, {n_q:,} queries, "
         f"~{human_seconds(seconds)}"
     )
     _confirm_time(seconds, yes)
     with _progress_bar() as progress:
-        outcome = run_shrink(snap, opts, progress=_updater(progress))
-    result = outcome.result
+        run = service.run_shrink_only(snap, opts, n_q, _updater(progress))
+    result = run.outcome.result
     console.print(f"\n[bold]Shrink: {meta.name}[/bold]  metric {meta.metric}, mode {meta.mode}")
     _print_shrink_table(result)
     for note in result.notes:
         console.print(f"  [dim]{escape(note)}[/dim]", markup=True, highlight=False)
-    context = {
-        "metric": meta.metric,
-        "mode": meta.mode,
-        "sample_p": meta.sample_p,
-        "chunks": meta.count,
-        "queries": n_q,
-        "query_source": opts.query_source,
-    }
-    checkup = Checkup(meta.name, context, [result])
-    report_dir = _report_dir(out, meta.name)
-    fixes = _write_fixes(checkup, outcome, cfg, report_dir)
-    _write_report(
-        checkup, snap, report_dir, fixes, no_text=True, json_out=json_out, open_report=open_report
+    outputs = service.write_outputs(
+        run, snap, cfg, _report_dir(out, meta.name), no_text=True, json_copy=json_out
     )
+    _announce_outputs(outputs, open_report=open_report)
 
 
 @app.command("demo")
@@ -746,7 +503,10 @@ def report_command(
     fixes = report_json.parent / "fixes"
     if out is not None and fixes.is_dir() and target.resolve() != report_json.parent.resolve():
         shutil.copytree(fixes, target / "fixes", dirs_exist_ok=True)
-    _save_report(report, target, json_out=None, open_report=open_report)
+    from smolvec.service import save_report
+
+    html = save_report(report, target)
+    _announce_report(report, target, html, open_report=open_report)
 
 
 @app.command("manifest")

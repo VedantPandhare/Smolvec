@@ -56,11 +56,19 @@ def _download_ok(repo: str, what: str, yes: bool, confirm: Confirm, say: Say) ->
     return yes or confirm("Download it?")
 
 
-def _remote_ok(what: str, allow_remote: bool, yes: bool, confirm: Confirm, say: Say) -> None:
-    """Remote use needs --allow-remote, or an interactive yes; the warning is shown first."""
+def _remote_ok(
+    what: str, allow_remote: bool, yes: bool, confirm: Confirm, say: Say, by_prompt: bool = True
+) -> None:
+    """Remote use needs --allow-remote, or an interactive yes; the warning is shown first.
+    `by_prompt=False` (MCP): only the user's own config or flag counts, never a prompt."""
     say("  [remote] " + FREE_TIER_WARNING.format(provider="Google (Gemini API)"))
     if allow_remote:
         return
+    if not by_prompt:
+        raise RemoteNotAllowed(
+            f"The {what} sends chunk text to Google. Only the user can allow that: set "
+            "[questions] allow_remote = true in smolvec.toml."
+        )
     if yes or not confirm(f"Send text to Gemini for the {what}?"):
         raise RemoteNotAllowed(
             f"The {what} sends chunk text to Google: add --allow-remote (or answer yes)."
@@ -82,6 +90,7 @@ def plan_text_checks(
     say: Say,
     cache_dir: Path,
     notify: Say | None = None,
+    remote_by_prompt: bool = True,
 ) -> TextSetup:
     """Decide and confirm what to load; load the embedder; run the verification gate."""
     meta = snap.meta
@@ -101,7 +110,7 @@ def plan_text_checks(
             setup.notes.append(f"Download of {model} declined: text checks skipped.")
             kind = "none"
     else:
-        _remote_ok("embedder", allow_remote, yes, confirm, say)
+        _remote_ok("embedder", allow_remote, yes, confirm, say, remote_by_prompt)
         allow_remote = True
 
     if queries_path is not None:
@@ -165,7 +174,7 @@ def plan_text_checks(
                 plan.notes.append(f"Download of {model} declined; using the next writer.")
                 continue
             if backend == "gemini":
-                _remote_ok("question writer", allow_remote, yes, confirm, say)
+                _remote_ok("question writer", allow_remote, yes, confirm, say, remote_by_prompt)
             chain.append(spec)
         plan.chain = chain
         first = chain[0] if chain else "sentence"

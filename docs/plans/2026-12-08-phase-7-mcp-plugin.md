@@ -1,6 +1,6 @@
 # Phase 7: MCP server and Claude Code plugin: plan
 
-SPEC §8 and §9, Phase 7. Status: **draft, waiting for the owner's OK**.
+SPEC §8 and §9, Phase 7. Status: **approved by the owner 2026-12-08**.
 
 **Goal:**
 

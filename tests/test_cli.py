@@ -3,7 +3,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from typer.testing import CliRunner
 
-from smolvec import cli
+from smolvec import cli, service
 from smolvec.preflight import GB
 from smolvec.snapshot import Snapshot
 
@@ -74,7 +74,7 @@ def test_snapshot_within_mode_flag(tmp_path):
 
 def test_preflight_disk_stop_exits_4(tmp_path, monkeypatch):
     cfg = _files_config(tmp_path)
-    monkeypatch.setattr(cli, "machine_resources", lambda _: (10, 16 * GB))
+    monkeypatch.setattr(service, "machine_resources", lambda _: (10, 16 * GB))
     result = _run("snapshot", "--config", str(cfg), "--out", str(tmp_path / "s"))
     assert result.exit_code == 4
     assert "not enough disk" in result.output
@@ -83,7 +83,7 @@ def test_preflight_disk_stop_exits_4(tmp_path, monkeypatch):
 
 def test_declined_confirmation_writes_nothing(tmp_path, monkeypatch):
     cfg = _files_config(tmp_path)
-    monkeypatch.setattr(cli, "machine_resources", lambda _: (50_000, 16 * GB))
+    monkeypatch.setattr(service, "machine_resources", lambda _: (50_000, 16 * GB))
     result = runner.invoke(
         cli.app, ["snapshot", "--config", str(cfg), "--out", str(tmp_path / "s")], input="n\n"
     )
@@ -94,7 +94,7 @@ def test_declined_confirmation_writes_nothing(tmp_path, monkeypatch):
 
 def test_yes_skips_confirmation(tmp_path, monkeypatch):
     cfg = _files_config(tmp_path)
-    monkeypatch.setattr(cli, "machine_resources", lambda _: (50_000, 16 * GB))
+    monkeypatch.setattr(service, "machine_resources", lambda _: (50_000, 16 * GB))
     result = _run("snapshot", "--config", str(cfg), "--out", str(tmp_path / "s"), "--yes")
     assert result.exit_code == 0, result.output
 
@@ -126,7 +126,7 @@ def _fake_pinecone(monkeypatch, n):
     def factory(src, max_read_units=None):
         return PineconeAdapter(src.collection, max_read_units=max_read_units, client=client)
 
-    monkeypatch.setattr(cli, "open_source", factory)
+    monkeypatch.setattr(service, "open_source", factory)
     return fake
 
 

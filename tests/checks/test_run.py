@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from smolvec import cli
+from smolvec import cli, service
 from smolvec.checks.run import VectorCheckOptions, auto_queries, run_vector_checks
 from smolvec.snapshot import take_snapshot
 from tests.checks.helpers import snapshot_of
@@ -104,7 +104,7 @@ def test_cli_check_unknown_snapshot(tmp_path):
 
 def test_cli_asks_before_long_check(tmp_path, monkeypatch):
     snap = snapshot_of(make_index(plant=False), tmp_path)
-    monkeypatch.setattr(cli, "estimate_check_seconds", lambda *a: 10_000.0)
+    monkeypatch.setattr(service, "estimate_check_seconds", lambda *a: 10_000.0)
     result = CliRunner().invoke(cli.app, ["check", str(snap.path)], input="n\n")
     assert result.exit_code == 0 and "Cancelled" in result.output
     assert np.isfinite(1.0)

@@ -43,6 +43,9 @@ local = [
 gemini = [
     "google-genai>=1.0",
 ]
+mcp = [
+    "mcp>=2.3,<3",
+]
 
 [project.scripts]
 smolvec = "smolvec.cli:app"

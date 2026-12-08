@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from smolvec import cli
+from smolvec import cli, service
 from smolvec.checks.run import VectorCheckOptions, run_vector_checks
 from smolvec.shrink.run import ShrinkOptions, estimate_shrink_seconds, run_shrink
 from smolvec.snapshot import Snapshot
@@ -111,7 +111,7 @@ def test_cli_shrink_writes_configs(snap, tmp_path):
 
 
 def test_cli_shrink_asks_before_long_run(snap, monkeypatch):
-    monkeypatch.setattr(cli, "estimate_shrink_seconds", lambda *a: 10_000.0)
+    monkeypatch.setattr(service, "estimate_shrink_seconds", lambda *a: 10_000.0)
     result = CliRunner().invoke(cli.app, ["shrink", str(snap.path)], input="n\n")
     assert result.exit_code == 0 and "Cancelled" in result.output
 
