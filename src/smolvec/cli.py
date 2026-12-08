@@ -338,6 +338,71 @@ def _report_dir(out: Path | None, snapshot_name: str) -> Path:
     return out if out is not None else Path(".smolvec") / "reports" / snapshot_name
 
 
+def _open_in_browser(path: Path) -> None:
+    import webbrowser
+
+    webbrowser.open(path.resolve().as_uri())
+
+
+def _preview_texts(checkup, snap: Snapshot) -> dict[str, str | None]:
+    """Stored text of the chunks a finding lists first (the report previews a few each)."""
+    from smolvec.report.build import PREVIEW_CHUNKS
+
+    wanted = {
+        cid
+        for r in checkup.results
+        for f in r.findings
+        for cid in f.chunk_ids[: 2 * PREVIEW_CHUNKS]
+    }
+    texts = snap.texts() if wanted else None
+    if not texts:
+        return {}
+    return {cid: texts[i] for i, cid in enumerate(snap.ids) if cid in wanted}
+
+
+def _write_report(
+    checkup,
+    snap: Snapshot,
+    out: Path,
+    fixes: list[dict],
+    *,
+    no_text: bool,
+    json_out: Path | None,
+    open_report: bool,
+) -> Path:
+    """report.json + report.html in `out`; returns the HTML path."""
+    from smolvec.report.build import build_report
+
+    texts = None if no_text else _preview_texts(checkup, snap)
+    report = build_report(checkup, snap.meta, texts=texts, fixes=fixes)
+    return _save_report(report, out, json_out=json_out, open_report=open_report)
+
+
+def _save_report(report: dict, out: Path, *, json_out: Path | None, open_report: bool) -> Path:
+    import json
+
+    from smolvec.report.render import render_html
+
+    out.mkdir(parents=True, exist_ok=True)
+    body = json.dumps(report, indent=2, ensure_ascii=False)
+    (out / "report.json").write_text(body, encoding="utf-8")
+    html = out / "report.html"
+    html.write_text(render_html(report), encoding="utf-8")
+    if json_out is not None:
+        json_out.write_text(body, encoding="utf-8")
+    console.print(f"\nReport: {html}", markup=False, highlight=False)
+    if report["contains_text"]:
+        console.print(
+            "  It contains chunk text. For a copy to share: smolvec report "
+            f"{out / 'report.json'} --no-text --out <folder>",
+            markup=False,
+            highlight=False,
+        )
+    if open_report:
+        _open_in_browser(html)
+    return html
+
+
 @app.command("check")
 @_handle_errors
 def check_command(
@@ -351,9 +416,15 @@ def check_command(
     shrink: bool = typer.Option(True, help="Also run Shrink (compression advice)."),
     max_block_mb: int | None = typer.Option(None, min=1, help="Memory per search block."),
     out: Path | None = typer.Option(
-        None, help="Where to write fix files (default .smolvec/reports/<snapshot>)."
+        None, help="Report folder (default .smolvec/reports/<snapshot>)."
     ),
-    json_out: Path | None = typer.Option(None, "--json", help="Also write results as JSON."),
+    json_out: Path | None = typer.Option(
+        None, "--json", help="Also write a copy of report.json here."
+    ),
+    no_text: bool = typer.Option(
+        False, "--no-text", help="Leave chunk text out of the report (ids only), for sharing."
+    ),
+    open_report: bool = typer.Option(False, "--open", help="Open report.html when done."),
     query_log: Path | None = typer.Option(
         None, "--queries", help="Your query log (JSONL: query, optional vector, retrieved_ids)."
     ),
@@ -378,7 +449,6 @@ def check_command(
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before long runs."),
 ) -> None:
     """Run the checks: broken vectors, duplicates, hubs, mixed models, reachability, Shrink."""
-    import json
 
     import numpy as np
 
@@ -500,10 +570,17 @@ def check_command(
             )
             checkup.results.append(outcome.result)
     _print_checkup(checkup)
-    _write_fixes(checkup, outcome, cfg, _report_dir(out, meta.name))
-    if json_out:
-        json_out.write_text(json.dumps(checkup.to_dict(), indent=2, default=str), "utf-8")
-        console.print(f"\nWrote {json_out}")
+    report_dir = _report_dir(out, meta.name)
+    fixes = _write_fixes(checkup, outcome, cfg, report_dir)
+    _write_report(
+        checkup,
+        snap,
+        report_dir,
+        fixes,
+        no_text=no_text,
+        json_out=json_out,
+        open_report=open_report,
+    )
 
 
 @app.command("shrink")
@@ -520,14 +597,16 @@ def shrink_command(
     ),
     max_block_mb: int | None = typer.Option(None, min=1, help="Memory per search block."),
     out: Path | None = typer.Option(
-        None, help="Where to write config files (default .smolvec/reports/<snapshot>)."
+        None, help="Report folder (default .smolvec/reports/<snapshot>)."
     ),
-    json_out: Path | None = typer.Option(None, "--json", help="Also write results as JSON."),
+    json_out: Path | None = typer.Option(
+        None, "--json", help="Also write a copy of report.json here."
+    ),
+    open_report: bool = typer.Option(False, "--open", help="Open report.html when done."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before long runs."),
 ) -> None:
     """Shrink only: how far the index can be compressed and still keep its results."""
-    import json
-
+    from smolvec.checks.run import Checkup
     from smolvec.shrink.run import run_shrink
 
     cfg = load_config(config if config.exists() else None)
@@ -548,10 +627,57 @@ def shrink_command(
     _print_shrink_table(result)
     for note in result.notes:
         console.print(f"  [dim]{escape(note)}[/dim]", markup=True, highlight=False)
-    _write_shrink_configs(outcome, cfg, _report_dir(out, meta.name))
-    if json_out:
-        json_out.write_text(json.dumps(result.to_dict(), indent=2, default=str), "utf-8")
-        console.print(f"\nWrote {json_out}")
+    context = {
+        "metric": meta.metric,
+        "mode": meta.mode,
+        "sample_p": meta.sample_p,
+        "chunks": meta.count,
+        "queries": n_q,
+        "query_source": opts.query_source,
+    }
+    checkup = Checkup(meta.name, context, [result])
+    report_dir = _report_dir(out, meta.name)
+    fixes = _write_fixes(checkup, outcome, cfg, report_dir)
+    _write_report(
+        checkup, snap, report_dir, fixes, no_text=True, json_out=json_out, open_report=open_report
+    )
+
+
+@app.command("report")
+@_handle_errors
+def report_command(
+    report_json: Path = typer.Argument(..., help="A report.json written by smolvec check."),
+    out: Path | None = typer.Option(
+        None, help="Folder for the new report (default: next to report.json, replacing it)."
+    ),
+    no_text: bool = typer.Option(
+        False, "--no-text", help="Remove chunk text (ids only), for sharing."
+    ),
+    open_report: bool = typer.Option(False, "--open", help="Open report.html when done."),
+) -> None:
+    """Re-render report.html from report.json, e.g. a copy without chunk text to share."""
+    import json
+    import shutil
+
+    if not report_json.is_file():
+        raise ConfigError(f"{report_json}: not found")
+    try:
+        report = json.loads(report_json.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise ConfigError(f"{report_json}: not valid JSON: {e}") from e
+    version = str(report.get("schema_version", "")) if isinstance(report, dict) else ""
+    if not version.startswith("1.") or "checks" not in report:
+        raise ConfigError(f"{report_json}: not a smolvec report (schema 1.x)")
+    if no_text:
+        for c in report["checks"]:
+            for f in c["findings"]:
+                f["previews"] = {}
+        report["contains_text"] = False
+    target = out if out is not None else report_json.parent
+    fixes = report_json.parent / "fixes"
+    if out is not None and fixes.is_dir() and target.resolve() != report_json.parent.resolve():
+        shutil.copytree(fixes, target / "fixes", dirs_exist_ok=True)
+    _save_report(report, target, json_out=None, open_report=open_report)
 
 
 @app.command("manifest")

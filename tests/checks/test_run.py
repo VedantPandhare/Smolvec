@@ -92,7 +92,7 @@ def test_cli_check(tmp_path):
         assert word in result.output
     data = json.loads(out.read_text())
     assert data["context"]["queries"] == 1500
-    dup = next(r for r in data["results"] if r["check"] == "duplicates")
+    dup = next(r for r in data["checks"] if r["check"] == "duplicates")
     assert dup["summary"]["mode"] == "full"
     assert dup["summary"]["groups_found"] == 10
 

@@ -122,10 +122,11 @@ def headline(result: dict[str, Any]) -> str:
             p for p in parts if not p.startswith("0 ")
         )
     if check == "duplicates":
-        lo, hi = s.get("ci95", [0, 0])
+        ci = s.get("ci95")
+        interval = f" (95% CI {_pct(ci[0])}–{_pct(ci[1])})" if ci else ""
         return (
-            f"duplicate rate {_pct(s.get('duplicate_rate', 0))} "
-            f"(95% CI {_pct(lo)}–{_pct(hi)}), {s.get('groups_found', 0)} groups found"
+            f"duplicate rate {_pct(s.get('duplicate_rate') or 0)}{interval}, "
+            f"{s.get('groups_found', 0)} groups found"
         )
     if check == "hubs":
         n = s.get("bad_hubs", 0)

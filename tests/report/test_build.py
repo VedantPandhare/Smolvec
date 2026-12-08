@@ -111,3 +111,13 @@ def test_text_only_checkup(planted):
     report = build_report(only, snap.meta, texts=None)
     jsonschema.validate(report, load_schema())
     assert [c["check"] for c in report["checks"]] == ["reachability"]
+
+
+def test_headline_exact_duplicate_rate():
+    from smolvec.report.build import headline
+
+    r = {
+        "check": "duplicates",
+        "summary": {"duplicate_rate": 0.02, "ci95": None, "groups_found": 3},
+    }
+    assert headline(r) == "duplicate rate 2.0%, 3 groups found"

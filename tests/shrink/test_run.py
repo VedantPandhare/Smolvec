@@ -106,7 +106,8 @@ def test_cli_shrink_writes_configs(snap, tmp_path):
     assert "Recommended" in result.output
     assert (out / "fixes" / "compression_config.faiss.py").exists()
     data = json.loads(js.read_text())
-    assert data["check"] == "shrink" and data["summary"]["grid"]
+    (shrink,) = data["checks"]
+    assert shrink["check"] == "shrink" and shrink["summary"]["grid"]
 
 
 def test_cli_shrink_asks_before_long_run(snap, monkeypatch):
@@ -120,11 +121,11 @@ def test_cli_check_includes_shrink_unless_skipped(snap, tmp_path):
     args = ["check", str(snap.path), "--sample-queries", "500", "--json", str(js)]
     result = CliRunner().invoke(cli.app, [*args, "--out", str(tmp_path / "o")])
     assert result.exit_code == 0, result.output
-    checks = [r["check"] for r in json.loads(js.read_text())["results"]]
+    checks = [r["check"] for r in json.loads(js.read_text())["checks"]]
     assert "shrink" in checks
     result = CliRunner().invoke(cli.app, [*args, "--no-shrink"])
     assert result.exit_code == 0, result.output
-    assert "shrink" not in [r["check"] for r in json.loads(js.read_text())["results"]]
+    assert "shrink" not in [r["check"] for r in json.loads(js.read_text())["checks"]]
     assert np.isfinite(1.0)
 
 

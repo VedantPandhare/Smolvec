@@ -56,13 +56,13 @@ def test_full_text_check_with_stubs(stubs, tmp_path):
     assert r.exit_code == 0, r.output
     assert state["built"] == ["st:stub"] and "verified" in r.output
     data = json.loads(out.read_text())
-    reach = next(x for x in data["results"] if x["check"] == "reachability")
+    reach = next(x for x in data["checks"] if x["check"] == "reachability")
     found = {f["chunk_ids"][0] for f in reach["findings"] if f["kind"] == "unreachable_chunk"}
     sampled = reach["summary"]["sampled"]
     assert sampled == 500
     assert reach["summary"]["verification"]["status"] == "passed"
     assert found <= set(index.planted.unreachable) | index.planted.special_chunk_ids
-    shrink = next(x for x in data["results"] if x["check"] == "shrink")
+    shrink = next(x for x in data["checks"] if x["check"] == "shrink")
     assert shrink["summary"]["query_source"] == "generated"
     assert shrink["summary"]["required_overlap"] == pytest.approx(0.95)  # no pseudo margin
     assert shrink["summary"]["grid"][0]["own_question_hit_at_10"] is not None
@@ -80,9 +80,9 @@ def test_embedder_none_is_offline(stubs, monkeypatch, tmp_path):
     assert r.exit_code == 0, r.output
     assert state["built"] == []
     data = json.loads(out.read_text())
-    checks = [x["check"] for x in data["results"]]
+    checks = [x["check"] for x in data["checks"]]
     assert checks == ["broken", "duplicates", "hubs", "mixed_model", "reachability"]
-    reach = data["results"][-1]
+    reach = data["checks"][-1]
     assert reach["summary"]["method"] == "geometry estimate"
 
 
@@ -112,9 +112,9 @@ def test_failed_gate_skips_text_checks_only(stubs, tmp_path):
     r = _run(["check", str(snap.path), "--embedder", "st:stub", "--no-shrink", "--json", str(out)])
     assert r.exit_code == 0, r.output
     data = json.loads(out.read_text())
-    reach = data["results"][-1]
+    reach = data["checks"][-1]
     assert reach["summary"]["status"] == "skipped: embedder failed verification"
-    assert len(data["results"]) == 5  # vector checks still ran
+    assert len(data["checks"]) == 5  # vector checks still ran
     r = _run(["check", str(snap.path), "--embedder", "st:stub", "--text-only"])
     assert r.exit_code == 2
     r = _run(
@@ -133,8 +133,8 @@ def test_failed_gate_skips_text_checks_only(stubs, tmp_path):
     )
     assert r.exit_code == 0, r.output
     data = json.loads(out.read_text())
-    assert [x["check"] for x in data["results"]] == ["reachability"]
-    assert "embedder unverified" in data["results"][0]["notes"]
+    assert [x["check"] for x in data["checks"]] == ["reachability"]
+    assert "embedder unverified" in data["checks"][0]["notes"]
 
 
 def test_query_log_drives_hubs_shrink_and_unused(stubs, tmp_path):
@@ -163,7 +163,7 @@ def test_query_log_drives_hubs_shrink_and_unused(stubs, tmp_path):
     )
     assert r.exit_code == 0, r.output
     data = json.loads(out.read_text())
-    by = {x["check"]: x for x in data["results"]}
+    by = {x["check"]: x for x in data["checks"]}
     assert data["context"]["query_source"] == "log"
     assert by["shrink"]["summary"]["query_source"] == "log"
     assert by["reachability"]["summary"]["usage"] == "from query log"
@@ -190,6 +190,6 @@ def test_local_writer_sample_fits_time_budget(stubs, monkeypatch, tmp_path):
         ]
     )
     assert r.exit_code == 0, r.output
-    reach = json.loads(out.read_text())["results"][-1]
+    reach = json.loads(out.read_text())["checks"][-1]
     assert reach["summary"]["sampled"] == 200
     assert any("200 of 500 chunks sampled to fit" in n for n in reach["notes"])
