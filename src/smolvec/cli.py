@@ -469,6 +469,19 @@ def demo_command(
     )
 
 
+@app.command("mcp")
+def mcp_command(
+    root: Path = typer.Option(DEFAULT_ROOT, help="Where snapshots are stored."),
+) -> None:
+    """Run the MCP server over stdio (for Claude Code, Claude Desktop, Cursor...)."""
+    try:
+        from smolvec.mcp_server import build_server
+    except ImportError:
+        console.print('MCP needs the extra: pip install "smolvec[mcp]"')
+        raise typer.Exit(2) from None
+    build_server(root).run("stdio")
+
+
 @app.command("report")
 @_handle_errors
 def report_command(
