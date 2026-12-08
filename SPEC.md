@@ -259,7 +259,9 @@ When the embedding model changed between A and B, vector-to-vector comparison is
   - one tab per check;
   - for each finding: evidence, confidence, suggested fix, affected chunk ids (with text preview if available).
 - `report.json`: the same content, machine-readable, with a stable versioned schema. This is what the MCP tools and CI read.
-- `fixes/`: `delete_ids.txt`, `reembed_ids.txt`, `compression_config.{qdrant.json,faiss.py,pgvector.sql}`. Scripts and plans the user runs themselves. smolvec never runs them.
+- `fixes/`: `delete_ids.txt`, `reembed_ids.txt`, `compression_config.{qdrant.json,faiss.py,pgvector.sql}`. Scripts and plans the user runs themselves. smolvec never runs them. The id lists hold high-confidence findings only (owner decision 2026-12-08): delete = orphan chunks + extra copies of exact-text duplicates (one kept); re-embed = NaN/Inf/zero vectors + stale chunks. Near-duplicates, hubs, norm outliers and mixed-model findings stay advice in the report. Files from an earlier run in the same folder are removed first.
+- Each check gets a status: *ok*, *needs attention* (a non-informational finding, or a geometry reachability estimate with far more never-retrieved chunks than chance), or *not measured* (skipped/stopped/not measurable). No overall score (owner decision 2026-12-08).
+- Chunk text: findings carry previews (first 200 characters, up to 5 chunks each) unless `--no-text`; the page says when it contains text (owner decision 2026-12-08).
 
 **Report labels**
 
@@ -374,8 +376,11 @@ smolvec snapshot --source qdrant --collection docs [--mode auto|full|within] [--
 smolvec manifest ./docs --out manifest.json
 smolvec check <snapshot> [--sample-queries N] [--queries log.jsonl] [--embedder st:BAAI/bge-small-en-v1.5|gemini:gemini-embedding-001|none]
                            [--questions auto|local:<model>|gemini:<model>|sentence] [--allow-remote]
-                           [--trust-embedder] [--text-only] [--full-dedup] [--no-shrink] [--manifest manifest.json] [--out report/] [--yes]
-smolvec shrink <snapshot> [--target-overlap 0.95] [--sample-queries N] [--out DIR] [--json FILE]   # F1 only
+                           [--trust-embedder] [--text-only] [--full-dedup] [--no-shrink] [--manifest manifest.json] [--out report/]
+                           [--no-text] [--open] [--json FILE] [--yes]
+smolvec shrink <snapshot> [--target-overlap 0.95] [--sample-queries N] [--out DIR] [--json FILE] [--open]   # F1 only
+smolvec report <report.json> [--no-text] [--out DIR] [--open]   # re-render, e.g. a copy without chunk text
+smolvec demo [--yes] [--no-open]       # download the demo dataset (10 MB, sha256-checked), check it, open the report
 smolvec diff <snapA> <snapB> [--gate --strict --max-hit-drop 0.02 --max-new-hubs 10 --markdown pr.md --embedder ...]
 smolvec ann-check --source ... (v1.1)  # asks before spending reads
 smolvec mcp                            # start MCP server (stdio)
@@ -498,6 +503,7 @@ Each phase ends with tests passing and a commit. Build test fixtures *with plant
 **Phase 6: Report (3 days)**
 - HTML (offline, self-contained) + JSON schema v1 + `fixes/` outputs + all report labels (§5.5). README with screenshots and a 60-second quickstart.
 - ✅ Report opens offline. The JSON validates against its schema. A new user can go from install to report in under 5 minutes on the sample dataset.
+- Built 2026-12-08: Jinja2 template, inline CSS, CSS-only tabs (no JavaScript), Shrink chart as inline SVG; `report.json` schema v1 in `src/smolvec/report/schema_v1.json`. Sample dataset: SciFact + bge-small with planted problems, published as the release asset `demo-data-v1` (docs/demo-data.md); `smolvec demo` runs it. Fresh venv on the laptop CPU, cold cache: install 20 s + demo 23 s (with a local copy of the asset; the 10 MB download comes on top).
 
 **Phase 7: MCP + Claude Code plugin (2 days)**
 - FastMCP server exposing the §8 tools. Plugin folder plus marketplace entry.

@@ -2,23 +2,53 @@
 
 A read-only checkup for vector databases used in RAG. It shows how far you can **shrink** your index without losing retrieval quality, and finds the chunks that are broken, duplicated, stale, crowded out or impossible to retrieve.
 
-> **Status:** early development (Phase 5). Snapshots, the vector-only checks, Shrink, the own-question test, staleness and snapshot diff with a CI gate work; the HTML report is coming. See [SPEC.md](SPEC.md) for the design.
+> **Status:** early development (Phase 6). Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate and the HTML report work. See [SPEC.md](SPEC.md) for the design.
 
-## Try it
+## Quickstart: a report in about a minute
+
+```bash
+pip install smolvec        # not on PyPI yet: pip install git+https://github.com/VedantPandhare/Smolvec
+smolvec demo
+```
+
+`smolvec demo` downloads a ready-made index (10 MB, checksum verified), checks it and opens the report. The index is SciFact (5,183 scientific abstracts, CC BY-NC 2.0), embedded with `BAAI/bge-small-en-v1.5`, with problems planted on purpose: duplicate copies, broken vectors, a block from a "second model", and a source manifest with removed, changed and new files. On a laptop CPU, a fresh install plus the demo takes under a minute. [What is planted](docs/demo-data.md).
+
+![Summary: one card per check with its status and key number](docs/images/report-summary.png)
+
+Each check has a tab with its findings: the evidence, a confidence level, the fix, the chunk ids and a preview of their text.
+
+![Duplicates tab: near-duplicate groups with cosine, keeper and fix](docs/images/report-findings.png)
+
+Shrink shows memory against how many of the exact top-10 results each compressed setting keeps, and marks the recommendation.
+
+![Shrink tab: memory against overlap@10 for 30 settings](docs/images/report-shrink.png)
+
+## On your own index
 
 ```bash
 pip install "smolvec[chroma]"      # or [qdrant], [pgvector], [pinecone]
 smolvec init                       # writes smolvec.toml, adds .smolvec/ to .gitignore
 # edit [source] in smolvec.toml (Chroma folder, Qdrant URL, or .npy files)
 smolvec snapshot                   # read-only copy into .smolvec/snapshots/
-smolvec check <snapshot-name>      # broken vectors, duplicates, hubs, mixed models, reachability, Shrink
+smolvec check <snapshot-name>      # all checks -> .smolvec/reports/<snapshot>/report.html
 smolvec shrink <snapshot-name>     # Shrink only: how small can the index get?
 smolvec manifest ./docs            # hash your source files -> manifest.json
 smolvec check <snapshot> --manifest manifest.json   # + stale / orphan / missing chunks
 smolvec diff <old> <new> --gate    # what changed; exit 1 if results got worse
 ```
 
-`smolvec check` adds `--json out.json` for machine-readable results and `--full-dedup` to list every duplicate pair, not only the estimated rate. Every finding carries its evidence and a confidence level.
+**The report.** `smolvec check` writes the following into `.smolvec/reports/<snapshot>/` (or `--out`):
+
+- `report.html`: one offline file with no scripts and no network access;
+- `report.json`: the same content, versioned ([schema v1](src/smolvec/report/schema_v1.json)), for CI and tools;
+- `fixes/`: files you review and apply yourself:
+  - `delete_ids.txt`: orphan chunks, and the extra copies of chunks with identical text;
+  - `reembed_ids.txt`: broken vectors and stale chunks;
+  - compression configs.
+
+Only high-confidence findings go into these lists. Near-duplicates and hubs stay advice. The report includes short previews of flagged chunks' text. Use `--no-text` for a report without them, or `smolvec report report.json --no-text --out shared/` for a copy to share. Add `--open` to open the report when done.
+
+`--json FILE` writes a copy of report.json elsewhere, and `--full-dedup` to list every duplicate pair, not only the estimated rate. Every finding carries its evidence and a confidence level.
 
 **Shrink** tries fewer dimensions × float32 / float16 / int8 / binary × rescoring, and measures how many of each query's exact top-10 results every setting keeps. It recommends the cheapest setting that keeps 95% (`--target-overlap`), and writes config files for Qdrant, pgvector, FAISS or Pinecone to `.smolvec/reports/<snapshot>/fixes/`. You review and apply them; smolvec never changes your database.
 

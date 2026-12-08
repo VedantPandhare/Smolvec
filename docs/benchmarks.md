@@ -115,3 +115,14 @@ Notes:
 - e5-small-v2 prefix check (acceptance): SciFact hit@10 with `query: ` / `passage: ` 0.827, without 0.800.
 
 **Time budget.** With these timings, the local writer samples as many chunks as fit in 15 minutes, with a minimum of 200. On a CPU-only laptop with Qwen 0.5B (about 5 s per question) that is 200 chunks, or about 18 minutes. A GPU machine gets the full 500.
+
+## Install to report (Phase 6)
+
+2026-12-08, laptop CPU, Python 3.12, a fresh venv in a new folder with an empty uv cache:
+
+| Step | Time |
+|---|---|
+| `uv venv` + `uv pip install smolvec` (from the repo) | 20 s |
+| `smolvec demo --yes` (verify, unpack, snapshot 5,253 chunks, all checks with 5,000 queries, Shrink, report) | 23 s |
+
+The demo asset was read from a local copy, because the GitHub release was not published yet. Its 10 MB download comes on top, a few seconds on a normal connection. With pip instead of uv, the install takes longer, roughly a minute. The total stays well under the 5-minute target.
