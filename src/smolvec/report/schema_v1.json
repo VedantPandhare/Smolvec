@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/VedantPandhare/Smolvec/report/schema_v1.json",
+  "title": "smolvec report",
+  "description": "report.json written by smolvec check. Minor versions (1.x) only add fields.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "smolvec_version",
+    "created",
+    "snapshot",
+    "context",
+    "contains_text",
+    "checks",
+    "fixes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^1\\.[0-9]+$"},
+    "smolvec_version": {"type": "string"},
+    "created": {"type": "string"},
+    "snapshot": {
+      "type": "object",
+      "required": ["name", "source_type", "metric", "dim", "count", "mode", "sample_p"],
+      "properties": {
+        "name": {"type": "string"},
+        "source_type": {"type": "string"},
+        "collection": {"type": ["string", "null"]},
+        "metric": {"enum": ["cosine", "dot", "l2", "l1"]},
+        "dim": {"type": "integer", "minimum": 1},
+        "count": {"type": "integer", "minimum": 0},
+        "source_count": {"type": ["integer", "null"]},
+        "mode": {"enum": ["full", "within"]},
+        "sample_p": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "created_at": {"type": ["string", "null"]},
+        "embedding_model": {"type": ["string", "null"]},
+        "complete": {"type": ["boolean", "null"]},
+        "note": {"type": ["string", "null"]}
+      }
+    },
+    "context": {"type": "object"},
+    "contains_text": {
+      "type": "boolean",
+      "description": "True when findings carry chunk text previews (written without --no-text)."
+    },
+    "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+    "fixes": {"type": "array", "items": {"$ref": "#/$defs/fix"}}
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "required": ["check", "status", "headline", "labels", "summary", "findings", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "check": {"type": "string"},
+        "status": {"enum": ["ok", "attention", "not_measured"]},
+        "headline": {"type": "string"},
+        "labels": {"type": "array", "items": {"type": "string"}},
+        "summary": {"type": "object"},
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["check", "kind", "chunk_ids", "confidence", "evidence", "fix", "previews"],
+      "additionalProperties": false,
+      "properties": {
+        "check": {"type": "string"},
+        "kind": {"type": "string"},
+        "chunk_ids": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"enum": ["high", "medium", "low"]},
+        "evidence": {"type": "object"},
+        "fix": {"type": "string"},
+        "previews": {
+          "type": "object",
+          "description": "chunk id -> first characters of its text, for a few of chunk_ids",
+          "additionalProperties": {"type": "string"}
+        }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "required": ["path", "purpose", "count", "reasons"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "description": "relative to the report folder"},
+        "purpose": {"type": "string"},
+        "count": {"type": "integer", "minimum": 0},
+        "reasons": {
+          "type": "object",
+          "description": "finding kind -> number of ids it contributed",
+          "additionalProperties": {"type": "integer"}
+        }
+      }
+    }
+  }
+}
