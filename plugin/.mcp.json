@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "smolvec": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "smolvec[mcp,chroma,qdrant,pgvector,pinecone] @ git+https://github.com/VedantPandhare/Smolvec",
+        "smolvec",
+        "mcp"
+      ]
+    }
+  }
+}

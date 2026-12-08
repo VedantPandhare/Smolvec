@@ -1,0 +1,14 @@
+{
+  "name": "smolvec",
+  "displayName": "SmolVec",
+  "version": "0.0.1",
+  "description": "Read-only checkup for RAG vector databases: broken, duplicate, stale and unreachable chunks, hubs, mixed models, and how far the index can be compressed. Never writes to your database.",
+  "author": {
+    "name": "Vedant Pandhare",
+    "url": "https://github.com/VedantPandhare"
+  },
+  "homepage": "https://github.com/VedantPandhare/Smolvec",
+  "repository": "https://github.com/VedantPandhare/Smolvec",
+  "license": "Apache-2.0",
+  "keywords": ["rag", "vector-database", "embeddings", "chroma", "qdrant", "pgvector", "pinecone", "quantization"]
+}

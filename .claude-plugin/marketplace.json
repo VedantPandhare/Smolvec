@@ -1,0 +1,15 @@
+{
+  "name": "smolvec",
+  "description": "SmolVec: a read-only checkup for RAG vector databases.",
+  "owner": {
+    "name": "Vedant Pandhare",
+    "url": "https://github.com/VedantPandhare"
+  },
+  "plugins": [
+    {
+      "name": "smolvec",
+      "source": "./plugin",
+      "description": "Read-only checkup for RAG vector databases, with an MCP server and /index-checkup and /shrink skills."
+    }
+  ]
+}
