@@ -269,7 +269,22 @@ def _shrink_options(cfg, queries: int | None, max_block_mb: int | None, target: 
     )
 
 
-def _write_shrink_configs(outcome, cfg, out: Path) -> None:
+def _write_fixes(checkup, outcome, cfg, out: Path) -> list[dict]:
+    """fixes/: id lists and compression configs, replacing an earlier run's files."""
+    from smolvec.fixes.writers import clear_fixes, write_fixes
+
+    clear_fixes(out)
+    configs = _write_shrink_configs(outcome, cfg, out) if outcome is not None else []
+    entries = write_fixes(out, checkup.results, configs)
+    lists = [e for e in entries if e["count"]]
+    if lists:
+        console.print("Fix lists (review, then apply yourself; smolvec never changes your DB):")
+        for e in lists:
+            console.print(f"  {out / e['path']}  ({e['count']} ids)", markup=False, highlight=False)
+    return entries
+
+
+def _write_shrink_configs(outcome, cfg, out: Path) -> list[Path]:
     import dataclasses
 
     from smolvec.shrink.configs import write_configs
@@ -286,6 +301,7 @@ def _write_shrink_configs(outcome, cfg, out: Path) -> None:
     console.print("Config files (review before applying; smolvec never changes your DB):")
     for path in paths:
         console.print(f"  {path}", markup=False, highlight=False)
+    return paths
 
 
 def _print_shrink_table(result) -> None:
@@ -372,7 +388,7 @@ def check_command(
         run_vector_checks,
         search_passes,
     )
-    from smolvec.checks.staleness import check_staleness, write_delete_list
+    from smolvec.checks.staleness import check_staleness
     from smolvec.checks.text import TextCheckOptions, run_reachability
     from smolvec.cli_text import plan_text_checks
     from smolvec.manifest import read_manifest
@@ -484,16 +500,7 @@ def check_command(
             )
             checkup.results.append(outcome.result)
     _print_checkup(checkup)
-    if outcome is not None:
-        _write_shrink_configs(outcome, cfg, _report_dir(out, meta.name))
-    if stale is not None:
-        path = write_delete_list(_report_dir(out, meta.name), stale)
-        if path:
-            console.print(
-                f"Orphan chunk list (review, then delete yourself): {path}",
-                markup=False,
-                highlight=False,
-            )
+    _write_fixes(checkup, outcome, cfg, _report_dir(out, meta.name))
     if json_out:
         json_out.write_text(json.dumps(checkup.to_dict(), indent=2, default=str), "utf-8")
         console.print(f"\nWrote {json_out}")

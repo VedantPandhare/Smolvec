@@ -36,7 +36,8 @@ def _group_finding(rows: np.ndarray, ids: list[str], min_cos: float) -> Finding:
         chunk_ids=members,
         confidence="high" if min_cos >= 0.995 else "medium",
         evidence={"size": len(members), "min_cosine": round(min_cos, 4), "keeper": keeper},
-        fix=f"Keep {keeper}; delete {len(rest)} other(s) (listed in delete_ids).",
+        fix=f"Likely the same content: review, then keep {keeper} and delete the "
+        f"{len(rest)} other(s). Not added to delete_ids.txt: near-duplicates can differ.",
     )
 
 

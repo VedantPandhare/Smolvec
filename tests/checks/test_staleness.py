@@ -1,8 +1,6 @@
-import json
-
 import pytest
 
-from smolvec.checks.staleness import check_staleness, write_delete_list
+from smolvec.checks.staleness import check_staleness
 from tests.checks.helpers import snapshot_of
 from tests.fixtures.synthetic import METRICS, make_index
 
@@ -26,16 +24,13 @@ def test_planted_stale_orphan_missing(metric, tmp_path):
         cid for cid, s in zip(index.ids, index.sources, strict=True) if s in p.orphan_sources
     }
     assert orphan_chunks == expected
-    out = write_delete_list(tmp_path / "rep", res)
-    body = json.loads(out.read_text())
-    assert set(body["sources"]) == set(p.orphan_sources)
 
 
 def test_clean_index_has_no_findings(tmp_path):
     index = make_index(plant=False)
     snap = snapshot_of(index, tmp_path, hashes=True)
     res = check_staleness(snap.ids, snap.metadata(), index.manifest, hash_field="content_hash")
-    assert res.findings == [] and write_delete_list(tmp_path, res) is None
+    assert res.findings == []
 
 
 def test_no_hash_field_reports_unknown(tmp_path):

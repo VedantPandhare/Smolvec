@@ -54,7 +54,7 @@ def test_check_with_manifest(tmp_path):
     stale = next(x for x in json.loads(out.read_text())["results"] if x["check"] == "staleness")
     assert stale["summary"]["stale"]["sources"] == len(index.planted.stale_sources)
     assert stale["summary"]["missing"]["sources"] == len(index.planted.missing_sources)
-    assert (rep / "fixes" / "delete_orphans.json").exists()
+    assert (rep / "fixes" / "delete_ids.txt").exists()
 
 
 def test_diff_gate_exit_codes(tmp_path):

@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 from smolvec.checks.base import CheckResult, Finding
@@ -86,7 +84,7 @@ def check_staleness(
                 sure,
                 {"source": src, "chunks": len(cids)},
                 "Its source is no longer in the manifest: delete these chunks "
-                "(fixes/delete_orphans.json lists them).",
+                "(fixes/delete_ids.txt lists them).",
             )
         )
 
@@ -158,19 +156,3 @@ def check_staleness(
     if match.unmatched:
         summary["orphan_examples"] = match.unmatched[:_EXAMPLES]
     return CheckResult("staleness", summary, findings, notes)
-
-
-def write_delete_list(out_dir: Path, result: CheckResult) -> Path | None:
-    """`fixes/delete_orphans.json`: orphan chunk ids, for the user to delete themselves."""
-    orphans = [f for f in result.findings if f.kind == "orphan_source"]
-    if not orphans:
-        return None
-    path = out_dir / "fixes" / "delete_orphans.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    body = {
-        "note": "Chunks whose source is not in the manifest. Review, then delete them with your "
-        "own tooling; smolvec never changes your database.",
-        "sources": {f.evidence["source"]: f.chunk_ids for f in orphans},
-    }
-    path.write_text(json.dumps(body, indent=2), encoding="utf-8")
-    return path
