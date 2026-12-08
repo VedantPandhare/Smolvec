@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="smolvec {{ report.smolvec_version }}">
+<title>smolvec report: {{ report.snapshot.name }}</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --hair: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+  --series-1: #257de0; --muted: #8a8a8a;
+  --good: #0aac23; --warn: #fbb315; --none: #c2c2c2; --on-warn: #0b0b0b;
+  --banner: #fff6e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --hair: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --series-1: #338ced; --muted: #7a7a7a; --none: #474747;
+    --banner: #2b2414;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 28px 0 10px; }
+h3 { font-size: 15px; margin: 18px 0 6px; }
+.meta { color: var(--ink-2); margin: 0 0 16px; }
+.meta span + span::before { content: " · "; }
+.banner { background: var(--banner); border: 1px solid var(--ring); border-radius: 8px;
+  padding: 10px 14px; margin: 12px 0 20px; }
+code { font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.card { display: block; background: var(--surface); border: 1px solid var(--ring);
+  border-radius: 10px; padding: 14px 16px; cursor: pointer; }
+.card:hover { border-color: var(--axis); }
+.card .name { font-weight: 600; }
+.card .headline { margin: 6px 0 0; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2);
+  margin-bottom: 6px; }
+.icon { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  font-size: 12px; font-weight: 700; color: #ffffff; }
+.ok .icon { background: var(--good); }
+.attention .icon { background: var(--warn); color: var(--on-warn); }
+.not_measured .icon { background: var(--none); color: var(--ink); }
+.chips { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
+.chips li { font-size: 12px; color: var(--ink-2); border: 1px solid var(--ring); border-radius: 999px;
+  padding: 0 8px; }
+.tabs { margin-top: 28px; }
+.tabs > input { position: absolute; opacity: 0; pointer-events: none; }
+.tabbar { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--axis); }
+.tabbar label { padding: 8px 14px; cursor: pointer; color: var(--ink-2);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabbar label:hover { color: var(--ink); }
+.panel { display: none; background: var(--surface); border: 1px solid var(--ring); border-top: 0;
+  border-radius: 0 0 10px 10px; padding: 16px 20px 20px; }
+{% for c in checks %}
+#t{{ loop.index }}:checked ~ .tabbar label[for="t{{ loop.index }}"] { color: var(--ink);
+  border-bottom-color: var(--series-1); font-weight: 600; }
+#t{{ loop.index }}:focus-visible ~ .tabbar label[for="t{{ loop.index }}"] { outline: 2px solid var(--series-1); }
+#t{{ loop.index }}:checked ~ .panels #p{{ loop.index }} { display: block; }
+{% endfor %}
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--hair); }
+th { color: var(--ink-2); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.kv th { width: 34%; font-weight: 400; }
+.ids { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+details { margin-top: 4px; }
+summary { cursor: pointer; color: var(--ink-2); }
+.preview { margin: 4px 0 0; color: var(--ink-2); font-size: 13px; }
+.preview b { color: var(--ink); font-weight: 600; }
+.notes { color: var(--ink-2); padding-left: 18px; }
+.more { color: var(--ink-2); }
+.chart { width: 100%; max-width: 720px; height: auto; display: block; margin: 8px 0; }
+.chart .grid { stroke: var(--hair); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.chart .target { stroke: var(--ink-2); stroke-width: 1; }
+.chart .tick, .chart .legend, .chart .axis-title { fill: var(--ink-2); font-size: 12px; }
+.chart .label { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.chart .hit { fill: transparent; }
+.chart .dot, .chart .key { fill: var(--muted); stroke: var(--surface); stroke-width: 2; }
+.chart .pareto .dot, .chart .key.pareto, .chart .rec .dot { fill: var(--series-1); }
+.chart .rec .dot { stroke: var(--ink); stroke-width: 2; }
+.chart .pt:hover .dot { stroke: var(--ink); }
+footer { margin-top: 32px; color: var(--ink-2); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Checkup: {{ report.snapshot.name }}</h1>
+  <p class="meta">
+    <span>{{ report.snapshot.source_type }}{% if report.snapshot.collection %} / {{ report.snapshot.collection }}{% endif %}</span>
+    <span>{{ report.snapshot.count | scalar }} chunks × {{ report.snapshot.dim }} dims</span>
+    <span>metric {{ report.snapshot.metric }}</span>
+    {% if report.snapshot.mode == "within" %}
+    <span>within mode, {{ "%.1f" | format(report.snapshot.sample_p * 100) }}% sample</span>
+    {% else %}
+    <span>full mode</span>
+    {% endif %}
+    {% if report.context.queries %}
+    <span>{{ report.context.queries | scalar }} queries ({{ report.context.query_source }})</span>
+    {% endif %}
+    {% if report.snapshot.embedding_model %}<span>model {{ report.snapshot.embedding_model }}</span>{% endif %}
+  </p>
+  {% if report.snapshot.complete is false %}
+  <p class="banner">The snapshot is incomplete ({{ report.snapshot.note }}). Results cover the chunks read.</p>
+  {% endif %}
+  {% if report.contains_text %}
+  <p class="banner">This report contains text from your chunks. Before sharing it, make a copy
+    without text: <code>smolvec report report.json --no-text --out shared/</code>.</p>
+  {% endif %}
+</header>
+
+<section aria-labelledby="summary-h">
+  <h2 id="summary-h">Summary</h2>
+  <div class="cards">
+  {% for c in checks %}
+    <label class="card {{ c.status }}" for="t{{ loop.index }}">
+      <span class="badge"><span class="icon" aria-hidden="true">{{ c.icon }}</span>{{ c.status_text }}</span>
+      <div class="name">{{ c.title }}</div>
+      <p class="headline">{{ c.headline }}</p>
+      {% if c.labels %}
+      <ul class="chips">{% for l in c.labels %}<li>{{ l }}</li>{% endfor %}</ul>
+      {% endif %}
+    </label>
+  {% endfor %}
+  </div>
+</section>
+
+<section class="tabs" aria-label="Checks">
+  {% for c in checks %}
+  <input type="radio" name="tab" id="t{{ loop.index }}"{% if loop.first %} checked{% endif %}>
+  {% endfor %}
+  <div class="tabbar">
+  {% for c in checks %}
+    <label for="t{{ loop.index }}">{{ c.title }}</label>
+  {% endfor %}
+  </div>
+  <div class="panels">
+  {% for c in checks %}
+  <div class="panel" id="p{{ loop.index }}">
+    <h2>{{ c.title }} <span class="badge {{ c.status }}"><span class="icon" aria-hidden="true">{{ c.icon }}</span>{{ c.status_text }}</span></h2>
+    <p>{{ c.headline }}</p>
+    {% if c.labels %}<ul class="chips">{% for l in c.labels %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+
+    {% if c.chart %}
+    <h3>Memory against results kept</h3>
+    {{ c.chart | safe }}
+    <details>
+      <summary>Every setting measured ({{ c.summary.grid | length }})</summary>
+      <table>
+        <thead><tr><th>Setting</th><th class="num">Overlap@10</th><th class="num">Strict</th>
+          <th class="num">Memory</th><th class="num">Bytes / vector</th></tr></thead>
+        <tbody>
+        {% for r in c.summary.grid %}
+          <tr><td>{{ r.dims }}d {{ r.precision }} ×{{ r.oversample }}</td>
+            <td class="num">{{ "%.1f" | format(r.overlap_at_10 * 100) }}%</td>
+            <td class="num">{{ "%.1f" | format(r.overlap_at_10_strict * 100) }}%</td>
+            <td class="num">{{ "%.1f" | format(r.relative_size * 100) }}%</td>
+            <td class="num">{{ r.bytes_per_vector | scalar }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+
+    {% if c.shown %}
+    <h3>Findings ({{ c.findings | length }})</h3>
+    <table>
+      <thead><tr><th>Kind</th><th>Confidence</th><th>Chunks</th><th>Evidence</th><th>Fix</th></tr></thead>
+      <tbody>
+      {% for f in c.shown %}
+        <tr>
+          <td>{{ f.kind | replace("_", " ") }}</td>
+          <td>{{ f.confidence }}</td>
+          <td>
+            {% if f.chunk_ids %}
+            {{ f.chunk_ids | length }}:
+            <span class="ids">{% for i in f.chunk_ids[:max_ids] %}<span>{{ i }}</span>{% if not loop.last %}, {% endif %}{% endfor %}{% if f.chunk_ids | length > max_ids %} …{% endif %}</span>
+            {% endif %}
+            {% if f.previews %}
+            <details><summary>Text</summary>
+              {% for cid, t in f.previews.items() %}
+              <p class="preview"><b>{{ cid }}</b>: {{ t }}</p>
+              {% endfor %}
+            </details>
+            {% endif %}
+          </td>
+          <td>{% for k, v in f.evidence.items() %}{% if v not in (None, "", []) %}<div>{{ k | replace("_", " ") }}: {{ v | scalar }}</div>{% endif %}{% endfor %}</td>
+          <td>{{ f.fix }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if c.more %}<p class="more">{{ c.more }} more findings in report.json.</p>{% endif %}
+    {% endif %}
+
+    {% if c.scalars %}
+    <h3>Numbers</h3>
+    <table class="kv"><tbody>
+    {% for k, v in c.scalars.items() %}
+      <tr><th>{{ k | replace("_", " ") }}</th><td>{{ v | scalar }}</td></tr>
+    {% endfor %}
+    {% for k, d in c.nested.items() %}
+      <tr><th>{{ k | replace("_", " ") }}</th><td>{% for k2, v2 in d.items() %}{% if not v2 is mapping %}{{ k2 | replace("_", " ") }} {{ v2 | scalar }}{% if not loop.last %}; {% endif %}{% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% endif %}
+
+    {% if c.notes %}
+    <h3>Notes</h3>
+    <ul class="notes">{% for n in c.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  {% endfor %}
+  </div>
+</section>
+
+<section aria-labelledby="fixes-h">
+  <h2 id="fixes-h">Fix files</h2>
+  {% if report.fixes %}
+  <p>In the <code>fixes/</code> folder next to this report. smolvec never changes your database:
+    review these, then apply them yourself.</p>
+  <table>
+    <thead><tr><th>File</th><th class="num">Ids</th><th>What it is</th></tr></thead>
+    <tbody>
+    {% for f in report.fixes %}
+      <tr><td><code>{{ f.path }}</code></td><td class="num">{{ f.count | scalar if f.count else "" }}</td>
+        <td>{{ f.purpose }}{% if f.reasons %} ({% for k, n in f.reasons.items() %}{{ k | replace("_", " ") }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No fix files: nothing to delete, re-embed or reconfigure with high confidence.</p>
+  {% endif %}
+</section>
+
+<footer>
+  smolvec {{ report.smolvec_version }} · report schema {{ report.schema_version }} · {{ report.created }}.
+  Read-only: smolvec never writes to your vector database.
+</footer>
+</main>
+</body>
+</html>

@@ -63,6 +63,12 @@ def status_of(result: dict[str, Any]) -> str:
         return "not_measured"
     if any(f["kind"] not in INFORMATIONAL for f in result.get("findings", [])):
         return "attention"
+    s = result.get("summary", {})
+    if status == "estimate" and "never_retrieved" in s:
+        # geometry estimate (no embedder): no findings, but far more never-retrieved chunks
+        # than chance explains is worth a look
+        if s["never_retrieved"] > 2 * float(s.get("expected_by_chance", 0)) + 5:
+            return "attention"
     return "ok"
 
 

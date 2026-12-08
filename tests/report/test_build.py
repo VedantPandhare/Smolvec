@@ -58,6 +58,12 @@ def test_statuses_and_headlines(planted):
         ({}, [], "ok"),
         ({}, ["popular_chunk", "unused_chunks", "compression_opportunity"], "ok"),
         ({}, ["bad_hub"], "attention"),
+        (
+            {"status": "estimate", "never_retrieved": 240, "expected_by_chance": 0.1},
+            [],
+            "attention",
+        ),
+        ({"status": "estimate", "never_retrieved": 6, "expected_by_chance": 2.0}, [], "ok"),
     ],
 )
 def test_status_rules(summary, kinds, expected):

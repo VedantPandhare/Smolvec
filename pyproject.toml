@@ -8,6 +8,7 @@ license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 authors = [{ name = "Vedant Pandhare" }]
 dependencies = [
+    "jinja2>=3.1",
     "numpy>=1.26",
     "psutil>=5.9",
     "pyarrow>=15",
