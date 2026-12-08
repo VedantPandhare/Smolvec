@@ -219,3 +219,13 @@ A new user can install smolvec and get a report on the demo dataset in under 5 m
 - An HTML report for `diff`: it keeps Markdown and JSON, and the MCP tools read the JSON.
 - PDF export.
 - Hosting reports anywhere.
+
+## Outcome (2026-12-08)
+
+- All seven tasks are built. Tests: `tests/report/` (model, labels, schema, fix lists, renderer), `tests/test_cli_report.py` and `tests/test_demo.py`.
+- Two changes from the plan:
+  - **Reachability status.** A geometry reachability estimate (no embedder) has no findings, but the report shows it as *needs attention* when never-retrieved chunks exceed 2 × the chance expectation + 5. Before this, the demo showed "OK" next to "133 never retrieved (0.38 expected by chance)".
+  - **`--json` output.** `--json` on `check` and `shrink` now writes a copy of the schema-v1 `report.json` instead of the old checkup dict.
+- **Demo run.** On the real asset, every planted kind is found: 40/40 exact copies, 29/30 near-duplicates (the duplicate check samples its queries), 8/8 broken vectors, 300/300 rotated chunks, and the exact orphan, stale and missing counts.
+- **Timing.** A fresh install plus `smolvec demo` takes 43 s, not counting the download.
+- **Waiting on the owner:** upload `.smolvec/demo-build/smolvec-demo-scifact-v1.zip` to the GitHub release `demo-data-v1`. Its sha256 is pinned in `src/smolvec/demo.py`.
