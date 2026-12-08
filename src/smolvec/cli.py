@@ -643,6 +643,75 @@ def shrink_command(
     )
 
 
+@app.command("demo")
+@_handle_errors
+def demo_command(
+    root: Path = typer.Option(DEFAULT_ROOT, help="Where snapshots are stored."),
+    out: Path | None = typer.Option(None, help="Report folder (default .smolvec/reports/demo)."),
+    open_report: bool = typer.Option(True, "--open/--no-open", help="Open report.html."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before downloading."),
+) -> None:
+    """Try smolvec on a ready-made index with planted problems (about 10 MB download)."""
+    from smolvec import demo
+    from smolvec.adapters.files import FilesAdapter
+
+    console.print(f"Demo data: {demo.DESCRIPTION}.", markup=False, highlight=False)
+    data = demo.data_dir()
+    folder = demo.ready(data)
+    if folder is None:
+        free_disk, _ = machine_resources(data)
+        need = 3 * demo.DEMO_SIZE  # zip + extracted files + snapshot
+        console.print(
+            f"  Download: {human_bytes(demo.DEMO_SIZE)} from GitHub ({demo.DEMO_URL}); "
+            f"needs about {human_bytes(need)} of disk.",
+            markup=False,
+            highlight=False,
+        )
+        if free_disk < need:
+            raise PreflightStop(
+                f"not enough disk: {human_bytes(free_disk)} free, about {human_bytes(need)} needed"
+            )
+        if not yes and not typer.confirm("Download it?", default=True):
+            console.print("Cancelled.")
+            raise typer.Exit(0)
+        with _progress_bar() as progress:
+            task = progress.add_task("Downloading", total=demo.DEMO_SIZE)
+            folder = demo.fetch(data, lambda done, total: progress.update(task, completed=done))
+        console.print(f"  Verified and unpacked: {folder}", markup=False, highlight=False)
+    if not (root / "demo" / "meta.json").exists():
+        adapter = FilesAdapter(folder / "vectors.npy", demo.DEMO_METRIC, folder / "records.jsonl")
+        take_snapshot(adapter, root=root, name="demo")
+    args = [
+        "check",
+        "demo",
+        "--root",
+        str(root),
+        "--config",
+        str(folder / "smolvec.toml"),
+        "--embedder",
+        "none",
+        "--manifest",
+        str(folder / "manifest.json"),
+        "--out",
+        str(out or Path(".smolvec") / "reports" / "demo"),
+        "--yes",
+    ]
+    if open_report:
+        args.append("--open")
+    code = typer.main.get_command(app).main(args, standalone_mode=False)
+    if code:
+        raise typer.Exit(code)
+    console.print(
+        "\nThe problems were planted on purpose; PLANTED.md lists them: "
+        f"{folder / 'PLANTED.md'}\nNext: the own-question test needs the embedding model "
+        f"(~130 MB download): smolvec check demo --config {folder / 'smolvec.toml'} "
+        "--embedder st:BAAI/bge-small-en-v1.5 --questions sentence\n"
+        "On your own index: smolvec init, edit smolvec.toml, smolvec snapshot, smolvec check.",
+        markup=False,
+        highlight=False,
+    )
+
+
 @app.command("report")
 @_handle_errors
 def report_command(
