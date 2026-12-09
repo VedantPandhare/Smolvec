@@ -75,6 +75,15 @@ class PineconeAdapter:
                 "listing ids only works on serverless indexes. For pod-based indexes, export "
                 "your vectors to .npy/.parquet and use source type 'files'."
             )
+        # Vector indexes report reserved fields (_values, _sparse_values); document
+        # indexes have user-named fields and refuse the vectors API.
+        fields = getattr(getattr(desc, "schema", None), "fields", None) or {}
+        if any(not str(name).startswith("_") for name in fields):
+            raise ConfigError(
+                f"{index_name!r} is a Pinecone document index (created with a schema). smolvec "
+                "reads vector indexes only for now; document index support is planned. Export "
+                "your vectors to .npy/.parquet and use source type 'files' meanwhile."
+            )
         if getattr(desc, "vector_type", "dense") != "dense":
             raise SourceError("only dense Pinecone indexes are supported")
         self.name = index_name

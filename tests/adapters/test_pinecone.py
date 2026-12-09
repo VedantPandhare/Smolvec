@@ -111,6 +111,32 @@ def test_pod_index_is_refused():
         PineconeAdapter("docs", client=FakePinecone(FakeIndex({}), serverless=False))
 
 
+def test_document_index_is_refused_with_a_clear_message():
+    # Indexes made with a schema (the console's "Schema definition") only accept the
+    # documents API; the vectors API that smolvec uses is refused by Pinecone.
+    from types import SimpleNamespace
+
+    from tests.adapters.fake_pinecone import FakeIndex, FakePinecone
+
+    client = FakePinecone(FakeIndex({}))
+    field = SimpleNamespace(dimension=8, metric="cosine")
+    client.desc.schema = SimpleNamespace(fields={"embedding": field})
+    with pytest.raises(ConfigError, match="document"):
+        PineconeAdapter("docs", client=client)
+
+
+@pytest.mark.parametrize("fields", [{}, {"_values": "dense", "_sparse_values": "sparse"}])
+def test_vector_index_schema_is_accepted(fields):
+    # Real vector indexes (checked 2026-12-09, SDK 10.3) report the reserved fields.
+    from types import SimpleNamespace
+
+    from tests.adapters.fake_pinecone import FakeIndex, FakePinecone
+
+    client = FakePinecone(FakeIndex({}))
+    client.desc.schema = SimpleNamespace(fields=fields)
+    PineconeAdapter("docs", client=client)
+
+
 def test_missing_api_key(monkeypatch):
     monkeypatch.delenv("PINECONE_API_KEY", raising=False)
     with pytest.raises(ConfigError, match="PINECONE_API_KEY"):

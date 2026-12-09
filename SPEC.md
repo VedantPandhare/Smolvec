@@ -482,6 +482,11 @@ Each phase ends with tests passing and a commit. Build test fixtures *with plant
 - pgvector (read-only, opclass metric detection); Pinecone (list → hash → fetch, read-unit estimate, budget cap).
 - Integration tests: Qdrant and pgvector via docker-compose in CI; Pinecone mocked in CI plus one manual test on the free Starter plan.
 - ✅ pgvector runs read-only (a test proves writes fail). Pinecone never exceeds `max_read_units` (mock counts calls).
+- Manual Pinecone test, 2026-12-09 (Starter plan, serverless AWS us-east-1, SDK 10.3, legacy vector index, 2,198 synthetic vectors at 384 dims):
+  - Snapshots in auto (within, p = 100%) and full mode matched the uploaded vectors and texts exactly. The estimate was ~245 read units.
+  - `check` found the planted duplicates, hubs and second-model block.
+  - With `max_read_units = 100` the sample was lowered to fit (p = 31%, 677 chunks), in both full and auto mode.
+- Pinecone now also has document indexes: indexes created with a schema, the console default. They accept only the documents API, so smolvec refuses them at open with a clear message. Vector indexes report only the reserved schema fields `_values` and `_sparse_values`. Document index support is deferred to v3 (owner, 2026-12-09).
 
 **Phase 2: Neighbour engine + vector-only checks (4 days)**
 - `NeighbourSet`: block-streamed exact search, query × corpus batching under `max_block_mb`, all metrics. F2 broken, F3 duplicates (rate + CI; `--full-dedup` banded LSH), F4 hubs (Poisson test), F8 mixed-model.
