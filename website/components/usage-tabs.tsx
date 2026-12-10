@@ -62,7 +62,7 @@ export function UsageTabs() {
   }
 
   return (
-    <div className="overflow-clip rounded-2xl bg-[#0c0c0e] shadow-[0_0_0_1px_rgba(255,255,255,0.1),inset_0_1px_0_rgba(255,255,255,0.04)]">
+    <div className="overflow-clip rounded-2xl bg-inset shadow-[0_0_0_1px_rgba(255,255,255,0.1),inset_0_1px_0_rgba(255,255,255,0.04)]">
       <div role="tablist" aria-label="Ways to run SmolVec" className="flex gap-1 overflow-x-auto border-b border-white/10 p-2">
         {TABS.map((t, i) => (
           <button
@@ -78,7 +78,7 @@ export function UsageTabs() {
             onClick={() => setActive(t.id)}
             onKeyDown={(e) => onKey(e, i)}
             className={cn(
-              "shrink-0 rounded-[8px] px-3.5 py-2 text-[14px] font-medium transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-lime",
+              "shrink-0 rounded-[8px] px-3.5 py-2 text-[14px] font-medium transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ember",
               t.id === active ? "bg-white/10 text-white" : "text-white/55 hover:text-white/85",
             )}
           >
@@ -88,7 +88,7 @@ export function UsageTabs() {
       </div>
       <div role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`} className="p-5 sm:p-6">
         <p className="max-w-[62ch] text-[15px] leading-relaxed text-white/60">{tab.note}</p>
-        <pre className="mt-4 overflow-x-auto rounded-[10px] bg-black/60 p-4 font-mono text-[13.5px] leading-[1.7] text-white/85 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
+        <pre className="mt-4 overflow-x-auto rounded-[10px] bg-black/30 p-4 font-mono text-[13.5px] leading-[1.7] text-white/85 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
           <code>{tab.code}</code>
         </pre>
       </div>

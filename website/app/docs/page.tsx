@@ -38,7 +38,7 @@ function Code({ children, label }: { children: string; label?: string }) {
   return (
     <figure className="my-5">
       {label && <figcaption className="mb-2 font-mono text-[12px] text-white/40">{label}</figcaption>}
-      <pre className="overflow-x-auto rounded-[10px] bg-[#0c0c0e] p-4 font-mono text-[13.5px] leading-[1.7] text-white/85 shadow-[0_0_0_1px_rgba(255,255,255,0.1)]">
+      <pre className="overflow-x-auto rounded-[10px] bg-inset p-4 font-mono text-[13.5px] leading-[1.7] text-white/85 shadow-[0_0_0_1px_rgba(255,255,255,0.1)]">
         <code>{children}</code>
       </pre>
     </figure>
@@ -177,7 +177,7 @@ function CommandReference() {
 
 export default function DocsPage() {
   return (
-    <div className="min-h-dvh bg-black text-white">
+    <div className="min-h-dvh text-white">
       <SiteHeader current="/docs" />
 
       {/* Section links on small screens. */}
@@ -207,7 +207,7 @@ export default function DocsPage() {
 
         <main className="min-w-0 max-w-[760px] space-y-12">
           <div>
-            <p className="text-[12px] font-medium tracking-[0.08em] text-lime uppercase">Documentation</p>
+            <p className="text-[12px] font-medium tracking-[0.08em] text-ember uppercase">Documentation</p>
             <h1 className="mt-3 text-[40px] leading-[1.1] font-semibold tracking-[-0.025em] sm:text-[48px]">
               SmolVec docs
             </h1>
@@ -451,7 +451,7 @@ smolvec diff <old> <new> --gate --markdown pr.md   # what changed; exit 1 if wor
               It runs <C>smolvec diff --gate</C> on two snapshots, writes the summary to the job page
               and optionally a PR comment, and fails the job when a limit is crossed (
               <C>fail-on-gate: &quot;false&quot;</C> reports only). All inputs:{" "}
-              <a className="text-lime underline-offset-4 hover:underline" href={`${REPO}/blob/main/action/README.md`}>
+              <a className="text-ember underline-offset-4 hover:underline" href={`${REPO}/blob/main/action/README.md`}>
                 action/README.md
               </a>
               .

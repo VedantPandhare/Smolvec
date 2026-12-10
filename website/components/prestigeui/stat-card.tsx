@@ -38,9 +38,9 @@ export interface StatCardProps {
 }
 
 const TONES: Record<StatTone, string> = {
-  ink: "[--stat:#18181b] dark:[--stat:#ededf0]",
+  ink: "[--stat:#18181b] dark:[--stat:#e9e3da]",
   cobalt: "[--stat:#2f6bff] dark:[--stat:#6b93ff]",
-  ember: "[--stat:#e8571f] dark:[--stat:#ff7a45]",
+  ember: "[--stat:#e8571f] dark:[--stat:#e8794a]",
   forest: "[--stat:#1f6b4a] dark:[--stat:#5fb38c]",
   wine: "[--stat:#9b2c4f] dark:[--stat:#e07a99]",
 };
@@ -214,7 +214,7 @@ export function StatCard({
     <div
       ref={ref}
       className={cn(
-        "@container relative flex min-w-0 flex-col overflow-clip rounded-lg bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_1px_2px_rgba(0,0,0,0.04)] transition-shadow duration-300 [--stat-soft:0.22] [--stat-surface:#fff] hover:shadow-[0_0_0_1px_rgba(0,0,0,0.09),0_12px_32px_-16px_rgba(0,0,0,0.18)] dark:bg-[#17171b] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.14),inset_0_1px_0_rgba(255,255,255,0.05)] dark:[--stat-soft:0.35] dark:[--stat-surface:#17171b] dark:hover:shadow-[0_0_0_1px_rgba(255,255,255,0.2),inset_0_1px_0_rgba(255,255,255,0.06)]",
+        "@container relative flex min-w-0 flex-col overflow-clip rounded-lg bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.07),0_1px_2px_rgba(0,0,0,0.04)] transition-shadow duration-300 [--stat-soft:0.22] [--stat-surface:#fff] hover:shadow-[0_0_0_1px_rgba(0,0,0,0.09),0_12px_32px_-16px_rgba(0,0,0,0.18)] dark:bg-surface dark:shadow-[0_0_0_1px_rgba(255,255,255,0.14),inset_0_1px_0_rgba(255,255,255,0.05)] dark:[--stat-soft:0.35] dark:[--stat-surface:#232120] dark:hover:shadow-[0_0_0_1px_rgba(255,255,255,0.2),inset_0_1px_0_rgba(255,255,255,0.06)]",
         TONES[tone],
         className,
       )}

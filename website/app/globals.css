@@ -135,15 +135,30 @@
         }
     }
 }
-/* SmolVec accents: mostly black and white, with lime for "found" and cobalt for data. */
+/* SmolVec palette: warm dark grey with one accent, ember. */
 :root {
-  --lime: #c8f560;
-  --cobalt: #6b93ff;
+  --ember: #e8794a;
+  --canvas: #1a1918;
+  --surface: #232120;
+  --inset: #141312;
 }
 
 @theme inline {
-  --color-lime: var(--lime);
-  --color-cobalt: var(--cobalt);
+  --color-ember: var(--ember);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+}
+
+.dark {
+  --background: #1a1918;
+  --foreground: #f4f1ec;
+  --card: #232120;
+  --card-foreground: #f4f1ec;
+  --muted-foreground: #a8a199;
+  --primary: #e8794a;
+  --primary-foreground: #1a1918;
+  --border: rgb(255 255 255 / 9%);
 }
 
 html {

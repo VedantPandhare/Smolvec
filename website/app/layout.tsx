@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google"
 
 import "./globals.css"
 import { cn } from "@/lib/utils"
+import { DitherBackground } from "@/components/dither-background"
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" })
 const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" })
@@ -29,7 +30,10 @@ export default function RootLayout({
       lang="en"
       className={cn("dark antialiased", fontMono.variable, geist.variable, instrument.variable)}
     >
-      <body className="bg-black text-foreground">{children}</body>
+      <body className="bg-canvas text-foreground">
+        <DitherBackground />
+        {children}
+      </body>
     </html>
   )
 }

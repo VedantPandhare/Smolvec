@@ -45,7 +45,7 @@ export function ShrinkStats() {
         goodDirection="down"
         baseWord="at"
         pointName="setting"
-        tone="forest"
+        tone="ember"
       />
       <StatCard
         label="Top-10 kept when cutting dimensions"
@@ -55,7 +55,7 @@ export function ShrinkStats() {
         period="Real queries"
         baseWord="at"
         pointName="setting"
-        tone="ember"
+        tone="ink"
       />
       <StatCard
         label="Top-10 kept, binary with oversampling"
@@ -65,7 +65,7 @@ export function ShrinkStats() {
         period="3.1% of the memory"
         baseWord="with a"
         pointName="setting"
-        tone="cobalt"
+        tone="ember"
       />
       <StatCard
         label="Hit@10 with the model's prefixes"
@@ -75,7 +75,7 @@ export function ShrinkStats() {
         period="e5-small-v2"
         baseWord="with"
         pointName="setting"
-        tone="cobalt"
+        tone="ink"
       />
     </div>
   )
