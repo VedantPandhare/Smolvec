@@ -1,0 +1,35 @@
+import type { Metadata } from "next"
+import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google"
+
+import "./globals.css"
+import { cn } from "@/lib/utils"
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-sans" })
+const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" })
+const instrument = Instrument_Serif({
+  subsets: ["latin"],
+  weight: ["400"],
+  style: ["normal", "italic"],
+  variable: "--font-instrument",
+})
+
+export const metadata: Metadata = {
+  title: "SmolVec: a read-only checkup for RAG vector databases",
+  description:
+    "Find the broken, duplicate, stale and unreachable chunks in your vector index, and see how far it can shrink without changing your results. Read-only, on your own machine.",
+}
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode
+}>) {
+  return (
+    <html
+      lang="en"
+      className={cn("dark antialiased", fontMono.variable, geist.variable, instrument.variable)}
+    >
+      <body className="bg-black text-foreground">{children}</body>
+    </html>
+  )
+}
