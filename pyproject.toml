@@ -87,6 +87,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/smolvec"]
 
+# Only the package in the source archive: not the website, placeholder, docs or scripts.
+[tool.hatch.build.targets.sdist]
+include = ["/src/smolvec", "/README.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

@@ -34,6 +34,14 @@ One-time setup (done 2026-12-10):
   workflow `release.yml`, environment `pypi`.
 - A GitHub environment `pypi` with a deployment rule for tags `v*`.
 
+## Name placeholder (0.0.1)
+
+A pending publisher does not reserve the name, so `smolvec` 0.0.1 was uploaded early to hold
+it. It is built from `placeholder/`, contains none of SmolVec's code, and only prints "coming
+soon". The tag `v0.0.1` builds it instead of the real package (no tests, no GitHub release);
+**Run workflow** from that tag uploads it. On launch day 0.1.0 becomes the latest version and
+`pip install smolvec` picks it up. Never reuse `v0.0.1` for anything else.
+
 ## Launch day (first public release)
 
 1. Test by hand while the repo is still private:

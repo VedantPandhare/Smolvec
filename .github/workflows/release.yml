@@ -3,6 +3,9 @@ name: Release
 # Pushing a tag vX.Y.Z builds and tests the package and creates a GitHub release.
 # PyPI is never published automatically: run this workflow by hand ("Run workflow") and pick
 # the tag under "Use workflow from". PyPI trusted publishing: no token is stored anywhere.
+#
+# The tag v0.0.1 is special: it builds placeholder/ (a package that only reserves the name
+# "smolvec" on PyPI until launch) instead of the real package, and makes no GitHub release.
 
 on:
   push:
@@ -11,6 +14,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  PLACEHOLDER: ${{ github.ref_name == 'v0.0.1' }}
 
 jobs:
   build:
@@ -25,15 +31,28 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
+      - name: Build the name placeholder
+        if: env.PLACEHOLDER == 'true'
+        run: |
+          uv build placeholder --out-dir dist
+          uv venv "$RUNNER_TEMP/clean" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/clean" dist/*.whl
+          "$RUNNER_TEMP/clean/bin/smolvec" | tee out.txt
+          grep -q "smolvec 0.0.1: SmolVec is coming soon" out.txt
       - name: Tag matches the package version
+        if: env.PLACEHOLDER != 'true'
         run: |
           version=$(uv run --locked python -c "import smolvec; print(smolvec.__version__)")
           echo "tag ${GITHUB_REF_NAME}, package ${version}"
           test "${GITHUB_REF_NAME}" = "v${version}"
-      - run: uv run --locked ruff check
-      - run: uv run --locked pytest -q
-      - run: uv build --out-dir dist
+      - if: env.PLACEHOLDER != 'true'
+        run: uv run --locked ruff check
+      - if: env.PLACEHOLDER != 'true'
+        run: uv run --locked pytest -q
+      - if: env.PLACEHOLDER != 'true'
+        run: uv build --out-dir dist
       - name: The wheel installs and runs in a clean environment
+        if: env.PLACEHOLDER != 'true'
         run: |
           uv venv "$RUNNER_TEMP/clean" --python 3.12
           uv pip install --python "$RUNNER_TEMP/clean" dist/*.whl
@@ -46,7 +65,7 @@ jobs:
 
   github-release:
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_name != 'v0.0.1'
     runs-on: ubuntu-latest
     permissions:
       contents: write
