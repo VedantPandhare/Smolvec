@@ -34,7 +34,7 @@ Small single-purpose tools exist: `raghealth` (health report + fix queue), `rag-
 - Anyone with a vector DB can run `smolvec check` and get a clear report, with no labels needed.
 - The compression recommendation is trustworthy: measured on the user's own vectors, with the method and the query source stated.
 - It runs entirely on the user's machine. **Nothing leaves your machine unless you turn on a remote model** (§5.3).
-- It costs the project nothing to run or host, at any index size. GitHub, PyPI and the HF Spaces free tier are enough. All compute, storage and DB reads are the user's own, and the user is always told before anything costs them something (§5.6).
+- It costs the project nothing to run or host, at any index size. GitHub, PyPI and the Vercel free tier are enough. All compute, storage and DB reads are the user's own, and the user is always told before anything costs them something (§5.6).
 
 **Non-goals (v1)**
 - Building or hosting a vector DB. Writing to the user's DB.
@@ -58,7 +58,7 @@ Ways to use it, in build order:
 3. **CI gate.** A GitHub Action that fails a pull request if re-indexing drops recall or adds hubs or duplicates.
 4. **MCP server** (`smolvec mcp`). Usable from Claude, Cursor or any other MCP client.
 5. **Claude Code plugin.** Bundles the MCP server, a `/index-checkup` skill and instructions for reading the report and drafting fixes.
-6. **Public demo on HF Spaces.** Runs on a bundled sample index, so people can see a report without installing anything.
+6. **Project website on Vercel** (changed from an HF Spaces demo by the owner, 2026-12-10). It covers what SmolVec is, the docs, the PyPI install, the MCP server and the Claude plugin. The demo itself is `smolvec demo`.
 
 ## 4. Feature list
 
@@ -352,7 +352,7 @@ smolvec/
     fixtures/  synthetic.py   # generators with KNOWN planted problems
   plugin/                     # Claude Code plugin (see §8)
   action/                     # GitHub Action (composite)
-  space/                      # HF Spaces demo app
+  action/                     # GitHub Action: smolvec diff --gate
   docs/
 ```
 
@@ -522,6 +522,12 @@ Each phase ends with tests passing and a commit. Build test fixtures *with plant
 
 **Phase 8: Release & deploy (2 days)** — see §10.
 - ✅ `pip install smolvec` works on a fresh machine. The Action runs in a demo repo. The HF Space is live.
+- Revised 2026-12-10 (owner):
+  - The repo stays private until launch. `v0.1.0` is tagged on GitHub first, and the PyPI upload is a manual workflow run from a tag (release.yml, trusted publishing, environment `pypi` limited to `v*` tags).
+  - The Action is tested in this repo's CI against a passing and a failing snapshot pair.
+  - The HF Space and the mkdocs site are replaced by a Vercel website, with its own plan.
+  - `smolvec demo --from-file` lets the demo run without the download.
+  - Launch-day steps: docs/releasing.md.
 
 **v1.1:** F9 ANN check, F10 hub-dampening re-ranker, Weaviate adapter.
 **v1.2:** F11 cost calculator, OpenAI/Cohere embedders.
@@ -534,13 +540,12 @@ Rough total for v1: **9–11 weeks** part-time.
 | Piece | Where | How |
 |---|---|---|
 | Source | GitHub (public) | Branch protection on main, CI required |
-| Package | PyPI | GitHub Actions + PyPI **trusted publishing** on tag `v*` (no API token stored) |
+| Package | PyPI | GitHub Actions + PyPI **trusted publishing** (no API token stored). A `v*` tag makes the GitHub release; the PyPI upload is a manual run of release.yml from that tag |
 | CLI without install | `uvx smolvec …` | Works automatically once on PyPI |
 | MCP server | Same package | `uvx smolvec mcp`; listed in MCP server directories |
 | Claude Code plugin | Same repo (`plugin/` + marketplace file) | Users add the marketplace and install |
 | CI gate | GitHub Action in `action/` (composite: setup-uv → `uvx smolvec diff --gate`) | Published to the GitHub Marketplace |
-| Demo | Hugging Face Space (Gradio, free CPU) | Runs on the bundled SciFact sample; upload-your-own `.npy` up to a size cap; nothing stored |
-| Docs | GitHub Pages (mkdocs-material) | Built on push to main |
+| Website | Vercel (free tier) | What SmolVec is, docs, PyPI install, MCP server and Claude plugin; the demo is `smolvec demo` (owner decision 2026-12-10) |
 | Heavy compute (research only) | Kaggle 2×T4 / Colab | Embedding BEIR corpora with several open models |
 
 Index size never costs the project anything: all checkup compute runs on the user's machine, and the demo has an upload cap.

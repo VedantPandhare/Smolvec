@@ -2,16 +2,16 @@
 
 A read-only checkup for vector databases used in RAG. It shows how far you can **shrink** your index without losing retrieval quality, and finds the chunks that are broken, duplicated, stale, crowded out or impossible to retrieve.
 
-> **Status:** early development (Phase 7). Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate, the HTML report, the MCP server and the Claude Code plugin work. See [SPEC.md](SPEC.md) for the design.
+> **Status:** 0.1.0. Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate and GitHub Action, the HTML report, the MCP server and the Claude Code plugin work. See [SPEC.md](SPEC.md) for the design and [CHANGELOG.md](CHANGELOG.md) for what's in each version.
 
 ## Quickstart: a report in about a minute
 
 ```bash
-pip install smolvec        # not on PyPI yet: pip install git+https://github.com/VedantPandhare/Smolvec
+pip install smolvec        # or run without installing: uvx smolvec demo
 smolvec demo
 ```
 
-`smolvec demo` downloads a ready-made index (10 MB, checksum verified), checks it and opens the report. The index is SciFact (5,183 scientific abstracts, CC BY-NC 2.0), embedded with `BAAI/bge-small-en-v1.5`, with problems planted on purpose: duplicate copies, broken vectors, a block from a "second model", and a source manifest with removed, changed and new files. On a laptop CPU, a fresh install plus the demo takes under a minute. [What is planted](docs/demo-data.md).
+`smolvec demo` downloads a ready-made index (10 MB, checksum verified), checks it and opens the report. The index is SciFact (5,183 scientific abstracts, CC BY-NC 2.0), embedded with `BAAI/bge-small-en-v1.5`, with problems planted on purpose: duplicate copies, broken vectors, a block from a "second model", and a source manifest with removed, changed and new files. On a laptop CPU, a fresh install plus the demo takes under a minute. [What is planted](docs/demo-data.md). Offline? Download the zip from the [`demo-data-v1` release](https://github.com/VedantPandhare/Smolvec/releases/tag/demo-data-v1) and run `smolvec demo --from-file smolvec-demo-scifact-v1.zip`.
 
 ![Summary: one card per check with its status and key number](docs/images/report-summary.png)
 
@@ -68,6 +68,20 @@ Speed: about 40 s for 200k × 768 chunks and 3.5 min for 1M × 768 on a laptop (
 ```
 
 Then ask "check my Chroma collection docs". The plugin runs the smolvec MCP server and adds the `/index-checkup` and `/shrink` skills. Costly steps return an estimate first, and the assistant asks you before it confirms them. No tool writes to your database. Remote models stay off unless you set `[questions] allow_remote = true` yourself. For other MCP clients, run `smolvec mcp` over stdio (`pip install "smolvec[mcp]"`). Tools and rules: [docs/mcp.md](docs/mcp.md).
+
+## In CI: fail a pull request when the index got worse
+
+Take a snapshot before and after re-indexing, then let the GitHub Action compare them against the `[gate]` limits in `smolvec.toml`. It writes a summary to the job page and, optionally, a PR comment.
+
+```yaml
+- uses: VedantPandhare/Smolvec/action@v0.1.0
+  with:
+    snapshot-a: before
+    snapshot-b: after
+    comment: "true"        # needs permissions: pull-requests: write
+```
+
+Inputs, outputs and limits: [action/README.md](action/README.md).
 
 ## Development
 

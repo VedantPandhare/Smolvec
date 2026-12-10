@@ -1,0 +1,90 @@
+name: Release
+
+# Pushing a tag vX.Y.Z builds and tests the package and creates a GitHub release.
+# PyPI is never published automatically: run this workflow by hand ("Run workflow") and pick
+# the tag under "Use workflow from". PyPI trusted publishing: no token is stored anywhere.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only tags can be released
+        if: github.ref_type != 'tag'
+        run: |
+          echo "Run this workflow from a tag (Use workflow from -> Tags -> vX.Y.Z), not from ${GITHUB_REF_NAME}."
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Tag matches the package version
+        run: |
+          version=$(uv run --locked python -c "import smolvec; print(smolvec.__version__)")
+          echo "tag ${GITHUB_REF_NAME}, package ${version}"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+      - run: uv run --locked ruff check
+      - run: uv run --locked pytest -q
+      - run: uv build --out-dir dist
+      - name: The wheel installs and runs in a clean environment
+        run: |
+          uv venv "$RUNNER_TEMP/clean" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/clean" dist/*.whl
+          "$RUNNER_TEMP/clean/bin/smolvec" --version | tee version.txt
+          grep -q "smolvec ${GITHUB_REF_NAME#v}" version.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  github-release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Create the GitHub release with this version's changelog section
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "[" v "]") || index($0, "## " v)) { found=1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md." > notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "SmolVec $TAG" --notes-file notes.md
+          fi
+
+  pypi:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/smolvec
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
