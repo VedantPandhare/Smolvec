@@ -58,6 +58,7 @@ soon". The tag `v0.0.1` builds it instead of the real package (no tests, no GitH
    - in Claude Code, `/plugin marketplace add VedantPandhare/Smolvec`,
      `/plugin install smolvec@smolvec`, then one checkup;
    - the Action in a test repo: `uses: VedantPandhare/Smolvec/action@v0.1.0`.
-6. Deploy the website (Vercel).
+6. Website: in Vercel set `SITE_PUBLIC=1` and redeploy, so search engines may index it (setup in
+   `website/README.md`).
 7. Optional: list the MCP server in MCP directories, and submit the plugin to Anthropic's
    official plugin directory.

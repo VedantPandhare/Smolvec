@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Ban, Copy, EyeOff, FileClock, Magnet, Shuffle
 
 import { CommandSimulation } from "@/components/command-simulation"
 import { CopyCommand } from "@/components/copy-command"
+import { HeroDither } from "@/components/dither-background"
 import { FindingCard } from "@/components/finding-card"
 import { REPO } from "@/components/site/github-mark"
 import { SiteHeader } from "@/components/site/header"
@@ -148,6 +149,8 @@ export default function Home() {
       <SiteHeader overlay />
 
       {/* Hero */}
+      <div className="relative isolate">
+      <HeroDither />
       <section className="mx-auto grid max-w-6xl items-center gap-6 px-6 pt-28 pb-10 lg:min-h-[760px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:pt-24 lg:pb-0">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1 text-[13px] text-white/70 shadow-[0_0_0_1px_rgba(255,255,255,0.1)]">
@@ -186,6 +189,7 @@ export default function Home() {
         </div>
         <SplitCube className="h-[400px] sm:h-[500px] lg:h-[640px]" />
       </section>
+      </div>
 
       {/* Works with */}
       <section className="mx-auto max-w-6xl px-6 py-10">

@@ -161,6 +161,46 @@
   --border: rgb(255 255 255 / 9%);
 }
 
+/* Hero dither: on phones only around the cube below the text; on wide screens clear behind the
+   text column and the navbar, full strength behind the cube. */
+.hero-dither-mask {
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 58%, black 72%, transparent 100%);
+}
+@media (min-width: 1024px) {
+  .hero-dither-mask {
+    mask-image:
+      linear-gradient(to right, transparent 0%, transparent 38%, black 62%),
+      linear-gradient(to bottom, transparent 0, black 160px, black 60%, transparent 100%);
+    mask-composite: intersect;
+  }
+}
+
+/* The header's hanging tab: slanted wings on both sides, skewed from the top edge. */
+.nav-tab {
+  isolation: isolate;
+}
+.nav-tab::before,
+.nav-tab::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  z-index: -1;
+  width: 40px;
+  height: 100%;
+  background: var(--surface);
+  transform-origin: top;
+}
+.nav-tab::before {
+  left: -24px;
+  transform: skewX(34deg);
+  border-bottom-left-radius: 12px;
+}
+.nav-tab::after {
+  right: -24px;
+  transform: skewX(-34deg);
+  border-bottom-right-radius: 12px;
+}
+
 html {
   scroll-behavior: smooth;
 }

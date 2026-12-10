@@ -144,6 +144,16 @@ export function paintScene(octx: CanvasRenderingContext2D, gw: number, gh: numbe
     }
   }
 
+  paintFaces(octx, cam, boxes, (lum, accent) => `rgb(${Math.round(lum * 255)},${accent ? 255 : 0},0)`)
+}
+
+/** Draw the visible faces of the boxes, far to near; `color` turns brightness into a fill. */
+export function paintFaces(
+  ctx: CanvasRenderingContext2D,
+  cam: Camera,
+  boxes: Box[],
+  color: (lum: number, accent: boolean) => string,
+) {
   // Convex boxes of equal-ish size: drawing whole boxes far to near is enough.
   const order = boxes
     .map((b) => ({ b, z: rotate(b.c, cam.yaw, cam.pitch)[2] }))
@@ -157,11 +167,35 @@ export function paintScene(octx: CanvasRenderingContext2D, gw: number, gh: numbe
         return [q[0], q[1]]
       })
       const diffuse = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])
-      const lum = (0.2 + 0.8 * diffuse) * (b.dim ?? 1)
-      octx.fillStyle = `rgb(${Math.round(lum * 255)},${b.accent ? 255 : 0},0)`
-      fill(pts)
+      ctx.fillStyle = color((0.2 + 0.8 * diffuse) * (b.dim ?? 1), !!b.accent)
+      ctx.beginPath()
+      pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+      ctx.closePath()
+      ctx.fill()
     }
   }
+}
+
+/** Index of the box whose visible face is under grid point (x, y), nearest first; -1 if none. */
+export function boxAt(cam: Camera, boxes: Box[], x: number, y: number) {
+  const order = boxes
+    .map((b, k) => ({ b, k, z: rotate(b.c, cam.yaw, cam.pitch)[2] }))
+    .sort((a, b) => b.z - a.z)
+  for (const { b, k } of order) {
+    for (const f of FACES) {
+      const n = rotate(f.n, cam.yaw, cam.pitch)
+      if (n[2] <= 0.02) continue
+      const pts = f.corners.map(([cx, cy, cz]) => project(cam, [b.c[0] + cx * b.h, b.c[1] + cy * b.h, b.c[2] + cz * b.h]))
+      let inside = false
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = pts[i]
+        const [xj, yj] = pts[j]
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+      }
+      if (inside) return k
+    }
+  }
+  return -1
 }
 
 /** Turn the offscreen grid into dots on the visible canvas (CSS pixel coordinates). */

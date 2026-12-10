@@ -2,13 +2,13 @@
 
 import * as React from "react"
 
-import { ACCENT, PLAIN, cubelets, paintDots, paintScene, project, ramp, type Camera, type Vec } from "@/lib/cube3d"
+import { ACCENT, PLAIN, boxAt, cubelets, paintDots, paintScene, project, ramp, type Camera, type Vec } from "@/lib/cube3d"
 import { cn } from "@/lib/utils"
 import { useHalftoneCanvas } from "@/components/use-halftone-canvas"
 
 /**
  * Hero animation: a halftone cube splits into 27 equal pieces, one piece lifts out and lights
- * up, and an arrow names it: first "1 chunk", then "= 1 vector". Then it closes again.
+ * up, and an arrow names it "1 chunk". Then it closes again. Pieces under the pointer glow.
  * Original code.
  */
 
@@ -21,6 +21,10 @@ export function SplitCube({ dotSize = 5, className }: { dotSize?: number; classN
   const wrapRef = React.useRef<HTMLDivElement>(null)
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const fontRef = React.useRef("")
+  // Hover: pieces under the pointer turn orange and cool back down over about a second.
+  const pointerRef = React.useRef<{ x: number; y: number } | null>(null)
+  const heatRef = React.useRef<number[]>(Array(27).fill(0))
+  const lastRef = React.useRef(0)
 
   useHalftoneCanvas(
     wrapRef,
@@ -39,15 +43,26 @@ export function SplitCube({ dotSize = 5, className }: { dotSize?: number; classN
         scale: Math.min(gw, gh) * 0.17,
         dist: 9,
       }
-      const boxes = cubelets(GAP * split).map((b) => {
-        const picked = b.i[0] === PICK[0] && b.i[1] === PICK[1] && b.i[2] === PICK[2]
-        if (!picked) return { ...b, dim: 1 - 0.25 * lift }
+      const dt = Math.min(0.1, Math.max(0, t - lastRef.current))
+      lastRef.current = t
+      const heat = heatRef.current
+      for (let k = 0; k < heat.length; k++) heat[k] *= Math.exp(-dt / 0.45)
+
+      const isPick = (i: Vec) => i[0] === PICK[0] && i[1] === PICK[1] && i[2] === PICK[2]
+      const placed = cubelets(GAP * split).map((b) => {
+        if (!isPick(b.i)) return b
         const out = 0.55 * lift
-        return {
-          ...b,
-          c: [b.c[0] + DIR[0] * out, b.c[1] + DIR[1] * out, b.c[2] + DIR[2] * out] as Vec,
-          accent: lift > 0.3,
-        }
+        return { ...b, c: [b.c[0] + DIR[0] * out, b.c[1] + DIR[1] * out, b.c[2] + DIR[2] * out] as Vec }
+      })
+      const pointer = pointerRef.current
+      if (pointer) {
+        const k = boxAt(cam, placed, pointer.x / dotSize, pointer.y / dotSize)
+        if (k >= 0) heat[k] = 1
+      }
+      const boxes = placed.map((b, k) => {
+        const hot = heat[k] > 0.25
+        if (!isPick(b.i)) return { ...b, dim: hot ? 1 : 1 - 0.25 * lift, accent: hot }
+        return { ...b, accent: lift > 0.3 || hot }
       })
       paintScene(octx, gw, gh, cam, boxes, { y: -1.9, half: 7, glow: 3.4 })
       paintDots(ctx, octx, gw, gh, dotSize, { plain: PLAIN, accent: ACCENT })
@@ -55,17 +70,15 @@ export function SplitCube({ dotSize = 5, className }: { dotSize?: number; classN
       // Arrow and label, drawn crisp over the dots.
       const show = still ? 1 : ramp(p, 0.38, 0.44) * (1 - ramp(p, 0.72, 0.77))
       if (show <= 0) return
-      const picked = boxes.find((b) => b.accent) ?? boxes[boxes.length - 1]
+      const picked = boxes.find((b) => isPick(b.i)) ?? boxes[boxes.length - 1]
       const top = project(cam, [picked.c[0], picked.c[1] + picked.h, picked.c[2]])
       const tx = top[0] * dotSize + dotSize / 2
       const ty = top[1] * dotSize + dotSize / 2
 
       if (!fontRef.current) fontRef.current = getComputedStyle(document.body).fontFamily
       ctx.font = `500 15px ${fontRef.current}`
-      const first = "1 chunk"
-      const second = "= 1 vector"
-      const label = still ? `${first} ${second}` : null
-      const textW = label ? ctx.measureText(label).width : Math.max(ctx.measureText(first).width, ctx.measureText(second).width)
+      const label = "1 chunk"
+      const textW = ctx.measureText(label).width
       const pw = textW + 28
       const ph = 34
       const px = Math.min(w - pw - 8, tx + Math.max(56, w * 0.12))
@@ -110,22 +123,26 @@ export function SplitCube({ dotSize = 5, className }: { dotSize?: number; classN
       ctx.stroke()
       ctx.fillStyle = "#f6c9b3"
       ctx.textBaseline = "middle"
-      if (label) {
-        ctx.fillText(label, px + 14, py + ph / 2 + 1)
-      } else {
-        const swap = ramp(p, 0.55, 0.6)
-        ctx.globalAlpha = show * (1 - swap)
-        ctx.fillText(first, px + 14, py + ph / 2 + 1 - 6 * swap)
-        ctx.globalAlpha = show * swap
-        ctx.fillText(second, px + 14, py + ph / 2 + 1 + 6 * (1 - swap))
-      }
+      ctx.fillText(label, px + 14, py + ph / 2 + 1)
       ctx.restore()
     },
     CYCLE * 0.5,
   )
 
+  const onMove = (e: React.PointerEvent) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    pointerRef.current = { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+
   return (
-    <div ref={wrapRef} className={cn("relative", className)}>
+    <div
+      ref={wrapRef}
+      className={cn("relative", className)}
+      onPointerMove={onMove}
+      onPointerLeave={() => {
+        pointerRef.current = null
+      }}
+    >
       <canvas ref={canvasRef} aria-hidden className="absolute inset-0" />
     </div>
   )
