@@ -1,6 +1,6 @@
 [project]
 name = "smolvec"
-version = "0.0.1"
+version = "0.1.0"
 description = "A read-only checkup for RAG vector databases: shrink your index and find broken, duplicate, stale and unreachable chunks."
 readme = "README.md"
 license = "Apache-2.0"
