@@ -79,13 +79,15 @@ def init(force: bool = typer.Option(False, help="Overwrite an existing smolvec.t
 def snapshot(
     config: Path = typer.Option(Path("smolvec.toml"), help="Config file."),
     source: str | None = typer.Option(None, help="files | chroma | qdrant | pgvector | pinecone"),
-    collection: str | None = typer.Option(None),
+    collection: str | None = typer.Option(
+        None, help="Collection, table or index name (overrides [source] collection)."
+    ),
     path: str | None = typer.Option(None, help="Local DB folder."),
     url: str | None = typer.Option(None, help="DB server URL."),
     mode: str | None = typer.Option(None, help="auto | full | within"),
     name: str | None = typer.Option(None, help="Snapshot name (default: collection + time)."),
     out: Path = typer.Option(DEFAULT_ROOT, help="Where snapshots are stored."),
-    batch_size: int = typer.Option(1000, min=1),
+    batch_size: int = typer.Option(1000, min=1, help="Vectors read per request."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask; hard stops still apply."),
 ) -> None:
     """Copy an index into a local snapshot (read-only)."""
@@ -561,11 +563,19 @@ def diff_command(
     root: Path = typer.Option(DEFAULT_ROOT, help="Where snapshots are stored."),
     gate: bool = typer.Option(False, "--gate", help="Exit 1 if a [gate] limit is crossed."),
     strict: bool = typer.Option(False, help="With --gate: unmeasured limits fail too."),
-    max_hit_drop: float | None = typer.Option(None, min=0, max=1),
-    min_overlap: float | None = typer.Option(None, min=0, max=1),
-    max_new_hubs: int | None = typer.Option(None, min=0),
-    max_new_duplicates: float | None = typer.Option(None, min=0, max=1),
-    max_new_broken: int | None = typer.Option(None, min=0),
+    max_hit_drop: float | None = typer.Option(
+        None, min=0, max=1, help="Gate: largest allowed drop in own-question hit rate."
+    ),
+    min_overlap: float | None = typer.Option(
+        None, min=0, max=1, help="Gate: smallest allowed mean top-10 neighbour overlap."
+    ),
+    max_new_hubs: int | None = typer.Option(None, min=0, help="Gate: most new bad hubs allowed."),
+    max_new_duplicates: float | None = typer.Option(
+        None, min=0, max=1, help="Gate: largest allowed rise in the duplicate rate."
+    ),
+    max_new_broken: int | None = typer.Option(
+        None, min=0, help="Gate: most new broken vectors allowed."
+    ),
     queries: int | None = typer.Option(
         None, "--sample-queries", min=1, help="Queries for the checks (default: auto)."
     ),
@@ -573,7 +583,9 @@ def diff_command(
         None, help="Also compare own-question hit rates with this embedder (st:/gemini:)."
     ),
     questions: str | None = typer.Option(None, help="Question writer (with --embedder)."),
-    allow_remote: bool = typer.Option(False, "--allow-remote"),
+    allow_remote: bool = typer.Option(
+        False, "--allow-remote", help="Allow Gemini (needs GEMINI_API_KEY)."
+    ),
     json_out: Path | None = typer.Option(None, "--json", help="Write results as JSON."),
     markdown_out: Path | None = typer.Option(
         None, "--markdown", help="Write a short markdown summary (for a PR comment)."

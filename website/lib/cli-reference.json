@@ -1,0 +1,1053 @@
+{
+  "version": "0.1.0",
+  "commands": [
+    {
+      "name": "init",
+      "help": "Write a smolvec.toml template and keep .smolvec/ out of git.",
+      "params": [
+        {
+          "name": "force",
+          "argument": false,
+          "flags": [
+            "--force",
+            "--no-force"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Overwrite an existing smolvec.toml."
+        }
+      ]
+    },
+    {
+      "name": "snapshot",
+      "help": "Copy an index into a local snapshot (read-only).",
+      "params": [
+        {
+          "name": "config",
+          "argument": false,
+          "flags": [
+            "--config"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": "smolvec.toml",
+          "min": null,
+          "max": null,
+          "help": "Config file."
+        },
+        {
+          "name": "source",
+          "argument": false,
+          "flags": [
+            "--source"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "files | chroma | qdrant | pgvector | pinecone"
+        },
+        {
+          "name": "collection",
+          "argument": false,
+          "flags": [
+            "--collection"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Collection, table or index name (overrides [source] collection)."
+        },
+        {
+          "name": "path",
+          "argument": false,
+          "flags": [
+            "--path"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Local DB folder."
+        },
+        {
+          "name": "url",
+          "argument": false,
+          "flags": [
+            "--url"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "DB server URL."
+        },
+        {
+          "name": "mode",
+          "argument": false,
+          "flags": [
+            "--mode"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "auto | full | within"
+        },
+        {
+          "name": "name",
+          "argument": false,
+          "flags": [
+            "--name"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Snapshot name (default: collection + time)."
+        },
+        {
+          "name": "out",
+          "argument": false,
+          "flags": [
+            "--out"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": ".smolvec/snapshots",
+          "min": null,
+          "max": null,
+          "help": "Where snapshots are stored."
+        },
+        {
+          "name": "batch_size",
+          "argument": false,
+          "flags": [
+            "--batch-size"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": 1000,
+          "min": 1,
+          "max": null,
+          "help": "Vectors read per request."
+        },
+        {
+          "name": "yes",
+          "argument": false,
+          "flags": [
+            "--yes",
+            "-y"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Don't ask; hard stops still apply."
+        }
+      ]
+    },
+    {
+      "name": "check",
+      "help": "Run the checks: broken vectors, duplicates, hubs, mixed models, reachability, Shrink.",
+      "params": [
+        {
+          "name": "snapshot_ref",
+          "argument": true,
+          "flags": [],
+          "metavar": "SNAPSHOT",
+          "kind": "text",
+          "required": true,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Snapshot name or path."
+        },
+        {
+          "name": "config",
+          "argument": false,
+          "flags": [
+            "--config"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": "smolvec.toml",
+          "min": null,
+          "max": null,
+          "help": "Config file (thresholds)."
+        },
+        {
+          "name": "root",
+          "argument": false,
+          "flags": [
+            "--root"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": ".smolvec/snapshots",
+          "min": null,
+          "max": null,
+          "help": "Where snapshots are stored."
+        },
+        {
+          "name": "queries",
+          "argument": false,
+          "flags": [
+            "--sample-queries"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": null,
+          "min": 1,
+          "max": null,
+          "help": "How many chunks to use as queries (default: auto)."
+        },
+        {
+          "name": "full_dedup",
+          "argument": false,
+          "flags": [
+            "--full-dedup",
+            "--no-full-dedup"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Compare every chunk for duplicates."
+        },
+        {
+          "name": "shrink",
+          "argument": false,
+          "flags": [
+            "--shrink",
+            "--no-shrink"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": true,
+          "min": null,
+          "max": null,
+          "help": "Also run Shrink (compression advice)."
+        },
+        {
+          "name": "max_block_mb",
+          "argument": false,
+          "flags": [
+            "--max-block-mb"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": null,
+          "min": 1,
+          "max": null,
+          "help": "Memory per search block."
+        },
+        {
+          "name": "out",
+          "argument": false,
+          "flags": [
+            "--out"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Report folder (default .smolvec/reports/<snapshot>)."
+        },
+        {
+          "name": "json_out",
+          "argument": false,
+          "flags": [
+            "--json"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Also write a copy of report.json here."
+        },
+        {
+          "name": "no_text",
+          "argument": false,
+          "flags": [
+            "--no-text"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Leave chunk text out of the report (ids only), for sharing."
+        },
+        {
+          "name": "open_report",
+          "argument": false,
+          "flags": [
+            "--open"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Open report.html when done."
+        },
+        {
+          "name": "query_log",
+          "argument": false,
+          "flags": [
+            "--queries"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Your query log (JSONL: query, optional vector, retrieved_ids)."
+        },
+        {
+          "name": "embedder",
+          "argument": false,
+          "flags": [
+            "--embedder"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Model that built the index: st:<model> | gemini:<model> | none."
+        },
+        {
+          "name": "questions",
+          "argument": false,
+          "flags": [
+            "--questions"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Question writer: auto | local:<model> | gemini:<model> | sentence."
+        },
+        {
+          "name": "allow_remote",
+          "argument": false,
+          "flags": [
+            "--allow-remote"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Allow sending chunk text to a remote model API."
+        },
+        {
+          "name": "trust_embedder",
+          "argument": false,
+          "flags": [
+            "--trust-embedder"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Skip the embedder verification gate."
+        },
+        {
+          "name": "text_only",
+          "argument": false,
+          "flags": [
+            "--text-only"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Only the text-based checks (own-question test)."
+        },
+        {
+          "name": "manifest",
+          "argument": false,
+          "flags": [
+            "--manifest"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Source manifest (smolvec manifest): find stale/orphan/missing chunks."
+        },
+        {
+          "name": "yes",
+          "argument": false,
+          "flags": [
+            "--yes",
+            "-y"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Don't ask before long runs."
+        }
+      ]
+    },
+    {
+      "name": "shrink",
+      "help": "Shrink only: how far the index can be compressed and still keep its results.",
+      "params": [
+        {
+          "name": "snapshot_ref",
+          "argument": true,
+          "flags": [],
+          "metavar": "SNAPSHOT",
+          "kind": "text",
+          "required": true,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Snapshot name or path."
+        },
+        {
+          "name": "config",
+          "argument": false,
+          "flags": [
+            "--config"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": "smolvec.toml",
+          "min": null,
+          "max": null,
+          "help": "Config file."
+        },
+        {
+          "name": "root",
+          "argument": false,
+          "flags": [
+            "--root"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": ".smolvec/snapshots",
+          "min": null,
+          "max": null,
+          "help": "Where snapshots are stored."
+        },
+        {
+          "name": "target_overlap",
+          "argument": false,
+          "flags": [
+            "--target-overlap"
+          ],
+          "metavar": null,
+          "kind": "number",
+          "required": false,
+          "default": null,
+          "min": 0.01,
+          "max": 1.0,
+          "help": "Share of top-10 results to keep (default 0.95)."
+        },
+        {
+          "name": "queries",
+          "argument": false,
+          "flags": [
+            "--sample-queries"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": null,
+          "min": 1,
+          "max": null,
+          "help": "How many chunks to use as queries (default 1,000)."
+        },
+        {
+          "name": "max_block_mb",
+          "argument": false,
+          "flags": [
+            "--max-block-mb"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": null,
+          "min": 1,
+          "max": null,
+          "help": "Memory per search block."
+        },
+        {
+          "name": "out",
+          "argument": false,
+          "flags": [
+            "--out"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Report folder (default .smolvec/reports/<snapshot>)."
+        },
+        {
+          "name": "json_out",
+          "argument": false,
+          "flags": [
+            "--json"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Also write a copy of report.json here."
+        },
+        {
+          "name": "open_report",
+          "argument": false,
+          "flags": [
+            "--open"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Open report.html when done."
+        },
+        {
+          "name": "yes",
+          "argument": false,
+          "flags": [
+            "--yes",
+            "-y"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Don't ask before long runs."
+        }
+      ]
+    },
+    {
+      "name": "demo",
+      "help": "Try smolvec on a ready-made index with planted problems (about 10 MB download).",
+      "params": [
+        {
+          "name": "root",
+          "argument": false,
+          "flags": [
+            "--root"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": ".smolvec/snapshots",
+          "min": null,
+          "max": null,
+          "help": "Where snapshots are stored."
+        },
+        {
+          "name": "out",
+          "argument": false,
+          "flags": [
+            "--out"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Report folder (default .smolvec/reports/demo)."
+        },
+        {
+          "name": "open_report",
+          "argument": false,
+          "flags": [
+            "--open",
+            "--no-open"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": true,
+          "min": null,
+          "max": null,
+          "help": "Open report.html."
+        },
+        {
+          "name": "yes",
+          "argument": false,
+          "flags": [
+            "--yes",
+            "-y"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Don't ask before downloading."
+        },
+        {
+          "name": "from_file",
+          "argument": false,
+          "flags": [
+            "--from-file"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Use a local copy of the demo zip (no download)."
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "help": "Run the MCP server over stdio (for Claude Code, Claude Desktop, Cursor...).",
+      "params": [
+        {
+          "name": "root",
+          "argument": false,
+          "flags": [
+            "--root"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": ".smolvec/snapshots",
+          "min": null,
+          "max": null,
+          "help": "Where snapshots are stored."
+        }
+      ]
+    },
+    {
+      "name": "report",
+      "help": "Re-render report.html from report.json, e.g. a copy without chunk text to share.",
+      "params": [
+        {
+          "name": "report_json",
+          "argument": true,
+          "flags": [],
+          "metavar": null,
+          "kind": "path",
+          "required": true,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "A report.json written by smolvec check."
+        },
+        {
+          "name": "out",
+          "argument": false,
+          "flags": [
+            "--out"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Folder for the new report (default: next to report.json, replacing it)."
+        },
+        {
+          "name": "no_text",
+          "argument": false,
+          "flags": [
+            "--no-text"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Remove chunk text (ids only), for sharing."
+        },
+        {
+          "name": "open_report",
+          "argument": false,
+          "flags": [
+            "--open"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Open report.html when done."
+        }
+      ]
+    },
+    {
+      "name": "manifest",
+      "help": "Hash every source file: the manifest staleness checks compare against.",
+      "params": [
+        {
+          "name": "folder",
+          "argument": true,
+          "flags": [],
+          "metavar": null,
+          "kind": "path",
+          "required": true,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Folder with your source documents."
+        },
+        {
+          "name": "out",
+          "argument": false,
+          "flags": [
+            "--out"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": "manifest.json",
+          "min": null,
+          "max": null,
+          "help": "Where to write the manifest."
+        },
+        {
+          "name": "yes",
+          "argument": false,
+          "flags": [
+            "--yes",
+            "-y"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Don't ask before large folders."
+        }
+      ]
+    },
+    {
+      "name": "diff",
+      "help": "Compare two snapshots: what changed, how results moved, new hubs/duplicates.",
+      "params": [
+        {
+          "name": "snapshot_a",
+          "argument": true,
+          "flags": [],
+          "metavar": "SNAPSHOT_A",
+          "kind": "text",
+          "required": true,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Before."
+        },
+        {
+          "name": "snapshot_b",
+          "argument": true,
+          "flags": [],
+          "metavar": "SNAPSHOT_B",
+          "kind": "text",
+          "required": true,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "After."
+        },
+        {
+          "name": "config",
+          "argument": false,
+          "flags": [
+            "--config"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": "smolvec.toml",
+          "min": null,
+          "max": null,
+          "help": "Config file ([gate] limits)."
+        },
+        {
+          "name": "root",
+          "argument": false,
+          "flags": [
+            "--root"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": ".smolvec/snapshots",
+          "min": null,
+          "max": null,
+          "help": "Where snapshots are stored."
+        },
+        {
+          "name": "gate",
+          "argument": false,
+          "flags": [
+            "--gate"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Exit 1 if a [gate] limit is crossed."
+        },
+        {
+          "name": "strict",
+          "argument": false,
+          "flags": [
+            "--strict",
+            "--no-strict"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "With --gate: unmeasured limits fail too."
+        },
+        {
+          "name": "max_hit_drop",
+          "argument": false,
+          "flags": [
+            "--max-hit-drop"
+          ],
+          "metavar": null,
+          "kind": "number",
+          "required": false,
+          "default": null,
+          "min": 0,
+          "max": 1,
+          "help": "Gate: largest allowed drop in own-question hit rate."
+        },
+        {
+          "name": "min_overlap",
+          "argument": false,
+          "flags": [
+            "--min-overlap"
+          ],
+          "metavar": null,
+          "kind": "number",
+          "required": false,
+          "default": null,
+          "min": 0,
+          "max": 1,
+          "help": "Gate: smallest allowed mean top-10 neighbour overlap."
+        },
+        {
+          "name": "max_new_hubs",
+          "argument": false,
+          "flags": [
+            "--max-new-hubs"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": null,
+          "min": 0,
+          "max": null,
+          "help": "Gate: most new bad hubs allowed."
+        },
+        {
+          "name": "max_new_duplicates",
+          "argument": false,
+          "flags": [
+            "--max-new-duplicates"
+          ],
+          "metavar": null,
+          "kind": "number",
+          "required": false,
+          "default": null,
+          "min": 0,
+          "max": 1,
+          "help": "Gate: largest allowed rise in the duplicate rate."
+        },
+        {
+          "name": "max_new_broken",
+          "argument": false,
+          "flags": [
+            "--max-new-broken"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": null,
+          "min": 0,
+          "max": null,
+          "help": "Gate: most new broken vectors allowed."
+        },
+        {
+          "name": "queries",
+          "argument": false,
+          "flags": [
+            "--sample-queries"
+          ],
+          "metavar": null,
+          "kind": "integer",
+          "required": false,
+          "default": null,
+          "min": 1,
+          "max": null,
+          "help": "Queries for the checks (default: auto)."
+        },
+        {
+          "name": "embedder",
+          "argument": false,
+          "flags": [
+            "--embedder"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Also compare own-question hit rates with this embedder (st:/gemini:)."
+        },
+        {
+          "name": "questions",
+          "argument": false,
+          "flags": [
+            "--questions"
+          ],
+          "metavar": null,
+          "kind": "text",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Question writer (with --embedder)."
+        },
+        {
+          "name": "allow_remote",
+          "argument": false,
+          "flags": [
+            "--allow-remote"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Allow Gemini (needs GEMINI_API_KEY)."
+        },
+        {
+          "name": "json_out",
+          "argument": false,
+          "flags": [
+            "--json"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Write results as JSON."
+        },
+        {
+          "name": "markdown_out",
+          "argument": false,
+          "flags": [
+            "--markdown"
+          ],
+          "metavar": null,
+          "kind": "path",
+          "required": false,
+          "default": null,
+          "min": null,
+          "max": null,
+          "help": "Write a short markdown summary (for a PR comment)."
+        },
+        {
+          "name": "yes",
+          "argument": false,
+          "flags": [
+            "--yes",
+            "-y"
+          ],
+          "metavar": null,
+          "kind": "flag",
+          "required": false,
+          "default": false,
+          "min": null,
+          "max": null,
+          "help": "Don't ask before long runs."
+        }
+      ]
+    }
+  ],
+  "config_template": "# smolvec configuration. Secrets never go here: they come from env vars\n# (QDRANT_API_KEY, PINECONE_API_KEY, DATABASE_URL, GEMINI_API_KEY).\n\n[source]\ntype = \"chroma\"                 # files | chroma | qdrant | pgvector | pinecone\npath = \"./chroma\"               # local DB folder (Chroma / Qdrant local mode)\nurl = \"\"                        # or a server URL, e.g. http://localhost:6333\ncollection = \"docs\"             # collection, pgvector table, or Pinecone index name\nvector_name = \"\"                # Qdrant named vectors\nvector_field = \"embedding\"      # pgvector vector column (connection string: DATABASE_URL env)\nnamespace = \"\"                  # Pinecone namespace (key: PINECONE_API_KEY env)\nmetric = \"\"                     # auto-detected; required for type = \"files\": cosine | dot | l2 | l1\ntext_field = \"text\"             # where chunk text lives, if stored\nid_field = \"\"                   # payload field with your chunk id (default: the DB's own id)\nsource_id_field = \"source\"      # for staleness checks\ncontent_hash_field = \"\"\nvectors = \"\"                    # files: path to vectors.npy\nrecords = \"\"                    # files: optional .parquet / .jsonl with id, text, metadata\n\n[sample]\nmode = \"auto\"                   # auto | full | within\nqueries = 5000\nreachability_chunks = 500       # own-question test sample\nchunks = 200000                 # within mode only\n\n[pinecone]\nmax_read_units = 200000         # hard cap per snapshot (Starter plan: 1M read units/month)\n\n[thresholds]\nduplicate_cosine = 0.98\nhub_p_value = 1e-4\nhub_min_count = 5\nhub_ratio = 10                  # a hub appears in >= 10x the average number of result lists\ntarget_overlap = 0.95           # Shrink recommends the cheapest setting keeping 95% of top-10\noverlap_tolerance = 0.001        # results within this score of the 10th count as kept\nembedder_verify_cosine = 0.99   # re-embedded chunks must match the stored vectors this well\n\n[embedder]                      # the model that built the index, used the same way\nkind = \"auto\"                   # auto | none | st:BAAI/bge-small-en-v1.5 | gemini:<model>\npreset = \"auto\"                 # auto | e5 | bge | nomic | gemini | none\nquery_prefix = \"\"               # overrides the preset\ndocument_prefix = \"\"\ndocument_template = \"{text}\"    # e.g. \"{title}\\n{text}\" if your pipeline embedded titles\noutput_dimensionality = 0       # Gemini only; must match the index\n\n[gate]                          # smolvec diff --gate: exit 1 when a limit is crossed\nmax_hit_drop = 0.02             # own-question hit rate may drop 2 points (if measured)\nmin_overlap = 0.90              # mean top-10 overlap of chunks in both snapshots\nmax_new_hubs = 10\nmax_new_duplicates = 0.01       # duplicate-rate increase\nmax_new_broken = 0\n\n[questions]                     # who writes each chunk's \"own question\"\nkind = \"auto\"                   # auto | local:<model> | gemini:<model> | sentence\nallow_remote = false            # Gemini needs this (or --allow-remote); key: GEMINI_API_KEY env\nrequests_per_minute = 10        # remote rate limit (free tiers are low)\nlocal_budget_minutes = 15       # local LLM: as many chunks as fit in 15 min on this machine,\nlocal_min_chunks = 200          # but at least 200 (a CPU laptop writes ~1 question per 5 s)\n"
+}
