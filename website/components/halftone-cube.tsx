@@ -4,16 +4,21 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * A cube drawn as a halftone: the scene is rendered to a tiny offscreen canvas (one pixel per
- * dot), then every pixel becomes a dot whose area follows its brightness. The cube rotates,
- * splits into eight blocks and joins again; faces that point inward show in the accent colour.
+ * A cube drawn as a halftone. The scene is rendered to a tiny offscreen canvas (one pixel per
+ * dot), then every pixel becomes a dot whose area follows its brightness. The cube is cut into
+ * a 3x3 grid of pillars that rise and fall in a staggered wave, casting shadows on a dotted
+ * floor. The top of the highest pillar shows in the accent colour.
  * Original code; the look follows the owner's reference (a halftone cube hero).
  */
 
 type Vec = [number, number, number];
 
-const CYCLE = 11; // seconds per split-and-join loop
-const LIGHT: Vec = normalize([-0.45, 0.8, 0.5]); // from the upper left, towards the viewer
+const CYCLE = 12; // seconds per rise-and-settle loop
+const LIGHT_CAM: Vec = normalize([-0.5, 0.72, 0.42]); // camera space: upper left, in front
+const FLOOR_Y = -1;
+const FLOOR_HALF = 7;
+const GRID = [-1, 0, 1];
+
 const FACES: { n: Vec; corners: Vec[] }[] = [
   { n: [1, 0, 0], corners: [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]] },
   { n: [-1, 0, 0], corners: [[-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, -1, -1]] },
@@ -22,14 +27,13 @@ const FACES: { n: Vec; corners: Vec[] }[] = [
   { n: [0, 0, 1], corners: [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]] },
   { n: [0, 0, -1], corners: [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]] },
 ];
-const OCTANTS: Vec[] = [];
-for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) OCTANTS.push([x, y, z]);
 
 function normalize([x, y, z]: Vec): Vec {
   const l = Math.hypot(x, y, z) || 1;
   return [x / l, y / l, z / l];
 }
 
+/** World to camera: yaw around y, then pitch around x. */
 function rotate([x, y, z]: Vec, yaw: number, pitch: number): Vec {
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const x1 = x * cy + z * sy;
@@ -38,22 +42,49 @@ function rotate([x, y, z]: Vec, yaw: number, pitch: number): Vec {
   return [x1, y * cp - z1 * sp, y * sp + z1 * cp];
 }
 
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+/** Camera to world: the inverse of rotate(). */
+function unrotate([x, y, z]: Vec, yaw: number, pitch: number): Vec {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const y1 = y * cp + z * sp;
+  const z1 = -y * sp + z * cp;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  return [x * cy - z1 * sy, y1, x * sy + z1 * cy];
+}
 
-/** How far the blocks are apart at time t (0 joined, 1 fully split). */
-function splitAt(t: number) {
+/** Convex hull of 2D points (monotone chain). */
+function hull(points: [number, number][]) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: number[], a: number[], b: number[]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: [number, number][] = [];
+  for (const q of p.reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
+/** How strongly the pillars move at time t: 0 a whole cube, 1 the full wave. */
+function waveAt(t: number) {
   const p = (t % CYCLE) / CYCLE;
-  if (p < 0.28) return 0;
-  if (p < 0.42) return easeInOut((p - 0.28) / 0.14);
-  if (p < 0.68) return 1;
-  if (p < 0.82) return 1 - easeInOut((p - 0.68) / 0.14);
+  if (p < 0.2) return 0;
+  if (p < 0.34) return smoothstep((p - 0.2) / 0.14);
+  if (p < 0.78) return 1;
+  if (p < 0.92) return 1 - smoothstep((p - 0.78) / 0.14);
   return 0;
 }
 
 export interface HalftoneCubeProps {
   /** Distance between dot centres, in CSS pixels. */
   dotSize?: number;
-  /** Accent for the inner faces, any CSS colour. */
+  /** Accent for the top of the highest pillar, any CSS colour. */
   accent?: string;
   /** Vertical centre of the cube, as a share of the height (0 top, 1 bottom). */
   focusY?: number;
@@ -104,81 +135,126 @@ export function HalftoneCube({
     };
 
     const draw = (time: number) => {
-      const t = reduce.matches ? 2.45 : (time - start) / 1000; // reduced motion: one still frame, three-quarter view
-      const split = reduce.matches ? 0.75 : splitAt(t);
+      const still = reduce.matches;
+      const t = still ? 5.2 : (time - start) / 1000;
+      const wave = still ? 1 : waveAt(t);
       tiltX += (pointerX - tiltX) * 0.05;
       tiltY += (pointerY - tiltY) * 0.05;
-      const yaw = t * 0.32 + tiltX * 0.35;
-      const pitch = 0.5 + Math.sin(t * 0.4) * 0.06 + tiltY * 0.15; // positive: we look down on the top face
+      // Three-quarter view from above, swaying gently; the pointer tilts it a little.
+      const yaw = Math.PI / 4 + Math.sin(t * 0.22) * 0.28 + tiltX * 0.25;
+      const pitch = 0.66 + tiltY * 0.08;
+      const lightWorld = unrotate(LIGHT_CAM, yaw, pitch);
 
-      // Scene on the small canvas: R = brightness, G = 255 for inner (accent) faces.
-      octx.fillStyle = "#000";
-      octx.fillRect(0, 0, gw, gh);
       const cx = gw / 2;
       const cy = gh * focusY;
       const scale = Math.min(gw, gh) * size;
-      const camera = 7;
-      const quads: { pts: [number, number][]; z: number; lum: number; inner: boolean }[] = [];
+      const camera = 9;
+      const project = (p: Vec): [number, number, number] => {
+        const c = rotate(p, yaw, pitch);
+        const k = camera / (camera - c[2]);
+        return [cx + c[0] * scale * k, cy - c[1] * scale * k, c[2]];
+      };
+      const fillPath = (pts: number[][]) => {
+        octx.beginPath();
+        pts.forEach(([x, y], k) => (k ? octx.lineTo(x, y) : octx.moveTo(x, y)));
+        octx.closePath();
+        octx.fill();
+      };
 
-      for (const o of OCTANTS) {
-        const gap = 1 + split * 0.95;
-        const centre: Vec = [o[0] * 0.5 * gap, o[1] * 0.5 * gap, o[2] * 0.5 * gap];
-        const size = 0.5 * (1 - split * 0.12);
+      // R = brightness, G = 255 marks the accent.
+      octx.fillStyle = "#000";
+      octx.fillRect(0, 0, gw, gh);
+
+      // Floor: a large quad, brightest under the cube, fading out.
+      const floor = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) =>
+        project([x * FLOOR_HALF, FLOOR_Y, z * FLOOR_HALF]),
+      );
+      const centre = project([0, FLOOR_Y, 0]);
+      const glow = octx.createRadialGradient(centre[0], centre[1], 0, centre[0], centre[1], scale * 3.4);
+      glow.addColorStop(0, "rgb(62,0,0)");
+      glow.addColorStop(0.35, "rgb(36,0,0)");
+      glow.addColorStop(0.7, "rgb(13,0,0)");
+      glow.addColorStop(1, "rgb(0,0,0)");
+      octx.fillStyle = glow;
+      fillPath(floor);
+
+      // Pillars: 3x3, each rising on its own phase of the wave.
+      const cell = 2 / 3;
+      const half = (cell / 2) * (1 - 0.06 * wave);
+      const pillars: { x: number; z: number; lift: number }[] = [];
+      for (const i of GRID) {
+        for (const j of GRID) {
+          const phase = (i + 1) * 0.9 + (j + 1) * 0.55;
+          const lift = wave * 0.42 * (1 + Math.sin(t * 1.25 + phase));
+          pillars.push({ x: i * cell, z: j * cell, lift });
+        }
+      }
+      const highest = pillars.reduce((a, b) => (b.lift > a.lift ? b : a));
+
+      // Shadows on the floor, cast along the light's direction.
+      octx.fillStyle = "rgb(6,0,0)";
+      for (const p of pillars) {
+        const pts: [number, number][] = [];
+        for (const dx of [-half, half]) {
+          for (const dz of [-half, half]) {
+            for (const y of [FLOOR_Y + p.lift, 1 + p.lift]) {
+              const d = (y - FLOOR_Y) / lightWorld[1];
+              pts.push([p.x + dx - lightWorld[0] * d, p.z + dz - lightWorld[2] * d]);
+            }
+          }
+        }
+        fillPath(hull(pts).map(([x, z]) => project([x, FLOOR_Y, z])));
+      }
+
+      // Pillar faces, far to near.
+      const quads: { pts: number[][]; z: number; lum: number; accent: boolean }[] = [];
+      for (const p of pillars) {
         for (const f of FACES) {
           const n = rotate(f.n, yaw, pitch);
-          if (n[2] <= 0.02) continue; // faces away from the camera
-          const inner = f.n[0] * o[0] + f.n[1] * o[1] + f.n[2] * o[2] < 0;
-          if (inner && split < 0.02) continue; // hidden inside the whole cube
-          const pts: [number, number][] = [];
-          let zSum = 0;
-          for (const c of f.corners) {
-            const p = rotate([centre[0] + c[0] * size, centre[1] + c[1] * size, centre[2] + c[2] * size], yaw, pitch);
-            const k = camera / (camera - p[2]);
-            pts.push([cx + p[0] * scale * k, cy - p[1] * scale * k]);
-            zSum += p[2];
+          if (n[2] <= 0.02) continue;
+          const pts: number[][] = [];
+          let z = 0;
+          for (const [x, y, zz] of f.corners) {
+            const q = project([p.x + x * half, p.lift + y, p.z + zz * half]);
+            pts.push([q[0], q[1]]);
+            z += q[2];
           }
-          const diffuse = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
-          quads.push({ pts, z: zSum / 4, lum: 0.16 + 0.84 * diffuse, inner });
+          const diffuse = Math.max(0, n[0] * LIGHT_CAM[0] + n[1] * LIGHT_CAM[1] + n[2] * LIGHT_CAM[2]);
+          quads.push({
+            pts,
+            z: z / 4,
+            lum: 0.16 + 0.84 * diffuse,
+            accent: f.n[1] === 1 && p === highest && wave > 0.35,
+          });
         }
       }
       quads.sort((a, b) => a.z - b.z);
       for (const q of quads) {
-        octx.fillStyle = `rgb(${Math.round(q.lum * 255)},${q.inner ? 255 : 0},0)`;
-        octx.beginPath();
-        octx.moveTo(q.pts[0][0], q.pts[0][1]);
-        for (let i = 1; i < 4; i++) octx.lineTo(q.pts[i][0], q.pts[i][1]);
-        octx.closePath();
-        octx.fill();
+        octx.fillStyle = `rgb(${Math.round(q.lum * 255)},${q.accent ? 255 : 0},0)`;
+        fillPath(q.pts);
       }
 
-      // Dots on the visible canvas.
+      // Dots.
       const px = octx.getImageData(0, 0, gw, gh).data;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const rMax = dotSize * 0.46;
+      const rMax = dotSize * 0.47;
       const plain = new Path2D();
       const lit = new Path2D();
-      const faint = new Path2D();
       for (let gy = 0; gy < gh; gy++) {
         for (let gx = 0; gx < gw; gx++) {
           const i = (gy * gw + gx) * 4;
           const lum = px[i] / 255;
+          if (lum < 0.035) continue;
           const x = gx * dotSize + dotSize / 2;
           const y = gy * dotSize + dotSize / 2;
-          if (lum < 0.04) {
-            faint.moveTo(x + 0.6, y);
-            faint.arc(x, y, 0.6, 0, Math.PI * 2);
-            continue;
-          }
-          const r = Math.max(0.6, rMax * Math.sqrt(lum));
+          const r = Math.max(0.5, rMax * Math.sqrt(lum));
           const path = px[i + 1] > 128 ? lit : plain;
           path.moveTo(x + r, y);
           path.arc(x, y, r, 0, Math.PI * 2);
         }
       }
-      ctx.fillStyle = "rgba(255,255,255,0.09)";
-      ctx.fill(faint);
-      ctx.fillStyle = "#f4f4f5";
+      ctx.fillStyle = "#f1f1f3";
       ctx.fill(plain);
       ctx.fillStyle = accent;
       ctx.fill(lit);

@@ -1,6 +1,6 @@
 "use client"
 
-import { HardDrive, Ruler } from "lucide-react"
+import { Binary, HardDrive, Ruler, Target } from "lucide-react"
 import { StatCard } from "@/components/prestigeui/stat-card"
 
 /*
@@ -12,6 +12,18 @@ const memory = [
   { label: "float32", value: 15.92 },
   { label: "float16", value: 7.96 },
   { label: "int8", value: 3.98 },
+]
+
+// Binary codes (3.1% of the memory), rescored from a shortlist 1x or 8x the top 10.
+const binary = [
+  { label: "1x shortlist", value: 0.529 },
+  { label: "8x shortlist", value: 0.925 },
+]
+
+// e5-small-v2 on SciFact: hit@10 of the real test queries, without and with e5's prefixes.
+const prefixes = [
+  { label: "no prefixes", value: 0.8 },
+  { label: "query: / passage:", value: 0.827 },
 ]
 
 const dimensionCuts = [
@@ -44,6 +56,26 @@ export function ShrinkStats() {
         baseWord="at"
         pointName="setting"
         tone="ember"
+      />
+      <StatCard
+        label="Top-10 kept, binary with oversampling"
+        icon={Binary}
+        data={binary}
+        format={{ style: "percent", maximumFractionDigits: 1 }}
+        period="3.1% of the memory"
+        baseWord="with a"
+        pointName="setting"
+        tone="cobalt"
+      />
+      <StatCard
+        label="Hit@10 with the model's prefixes"
+        icon={Target}
+        data={prefixes}
+        format={{ style: "percent", maximumFractionDigits: 1 }}
+        period="e5-small-v2"
+        baseWord="with"
+        pointName="setting"
+        tone="cobalt"
       />
     </div>
   )
