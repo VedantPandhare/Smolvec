@@ -82,6 +82,26 @@ def test_bad_checksum_stops_and_cleans_up(asset, monkeypatch):
     assert not any(data.rglob("*.zip*")) and not (data / demo.FOLDER).exists()
 
 
+def test_demo_from_file_needs_no_network(asset, monkeypatch, tmp_path):
+    zpath = tmp_path / "demo.zip"
+    monkeypatch.setattr(demo, "DEMO_URL", "https://invalid.example/never-used.zip")
+    r = _run(["demo", "--no-open", "--from-file", str(zpath)])
+    assert r.exit_code == 0, r.output
+    assert (asset / ".smolvec" / "reports" / "demo" / "report.json").exists()
+    assert zpath.exists()  # the user's own file is kept
+
+
+def test_demo_from_file_refuses_a_wrong_file(asset, tmp_path):
+    wrong = tmp_path / "other.zip"
+    with zipfile.ZipFile(wrong, "w") as z:
+        z.writestr(f"{demo.FOLDER}/x.txt", "x")
+    r = _run(["demo", "--no-open", "--from-file", str(wrong)])
+    assert r.exit_code == 3, r.output
+    assert "checksum" in r.output
+    r = _run(["demo", "--no-open", "--from-file", str(tmp_path / "missing.zip")])
+    assert r.exit_code != 0 and "missing.zip" in r.output
+
+
 def test_extract_refuses_unsafe_paths(tmp_path):
     bad = tmp_path / "bad.zip"
     with zipfile.ZipFile(bad, "w") as z:

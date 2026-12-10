@@ -407,6 +407,9 @@ def demo_command(
     out: Path | None = typer.Option(None, help="Report folder (default .smolvec/reports/demo)."),
     open_report: bool = typer.Option(True, "--open/--no-open", help="Open report.html."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before downloading."),
+    from_file: Path | None = typer.Option(
+        None, "--from-file", help="Use a local copy of the demo zip (no download)."
+    ),
 ) -> None:
     """Try smolvec on a ready-made index with planted problems (about 10 MB download)."""
     from smolvec import demo
@@ -415,6 +418,9 @@ def demo_command(
     console.print(f"Demo data: {demo.DESCRIPTION}.", markup=False, highlight=False)
     data = demo.data_dir()
     folder = demo.ready(data)
+    if folder is None and from_file is not None:
+        folder = demo.fetch(data, from_file=from_file)
+        console.print(f"  Verified and unpacked: {folder}", markup=False, highlight=False)
     if folder is None:
         free_disk, _ = machine_resources(data)
         need = 3 * demo.DEMO_SIZE  # zip + extracted files + snapshot

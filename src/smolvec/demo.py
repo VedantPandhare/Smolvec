@@ -88,9 +88,18 @@ def extract(zpath: Path, root: Path) -> Path:
     return folder
 
 
-def fetch(root: Path, progress: Callable[[int, int], None] | None = None) -> Path:
-    """Download, verify and extract; the zip is removed afterwards."""
-    zpath = download(root, progress=progress)
+def fetch(
+    root: Path,
+    progress: Callable[[int, int], None] | None = None,
+    from_file: Path | None = None,
+) -> Path:
+    """Download (or copy `from_file`), verify and extract; the copy is removed afterwards."""
+    url = None
+    if from_file is not None:
+        if not from_file.is_file():
+            raise SourceError(f"demo file not found: {from_file}")
+        url = from_file.resolve().as_uri()
+    zpath = download(root, url=url, progress=progress)
     try:
         return extract(zpath, root)
     except (zipfile.BadZipFile, OSError) as e:
