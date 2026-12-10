@@ -34,8 +34,8 @@ export function SplitCube({ dotSize = 5, className }: { dotSize?: number; classN
       const cam: Camera = {
         yaw: Math.PI / 4 + Math.sin(t * 0.2) * 0.22,
         pitch: 0.6,
-        cx: gw * 0.44,
-        cy: gh * 0.52,
+        cx: gw * 0.53,
+        cy: gh * 0.45,
         scale: Math.min(gw, gh) * 0.17,
         dist: 9,
       }

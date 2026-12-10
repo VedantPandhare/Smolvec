@@ -40,7 +40,12 @@ export function FindingCard({
           aria-hidden
           className="absolute inset-0 [background-image:radial-gradient(rgba(232,121,74,0.55)_1px,transparent_1.4px)] [background-size:7px_7px] [mask-image:radial-gradient(ellipse_at_70%_40%,black,transparent_75%)] transition-transform duration-700 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/cutout:scale-105"
         />
-        <Icon aria-hidden strokeWidth={1.5} className="absolute top-1/2 left-1/2 size-12 -translate-x-1/2 -translate-y-1/2 text-white/85" />
+        <span
+          aria-hidden
+          className="absolute top-1/2 left-1/2 grid size-[88px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[26px] bg-[radial-gradient(circle_at_30%_25%,rgba(232,121,74,0.32),rgba(232,121,74,0.08)_70%)] shadow-[0_0_0_1px_rgba(232,121,74,0.35),0_12px_40px_-8px_rgba(232,121,74,0.45)] transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover/cutout:-translate-y-[calc(50%+4px)]"
+        >
+          <Icon strokeWidth={1.5} className="size-11 text-[#f8d3c0]" />
+        </span>
         <CutoutCardInsetLabel className="bottom-0 left-0 rounded-tr-[18px] bg-card px-5 py-2.5">
           <span className="font-mono text-[12px] tracking-widest text-white/45 tabular-nums">0{index}</span>
           <CutoutCorner className="absolute -right-[31px] -bottom-px rotate-90 text-card" />

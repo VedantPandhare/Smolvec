@@ -1,3 +1,4 @@
+import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, ArrowUpRight, Ban, Copy, EyeOff, FileClock, Magnet, Shuffle, type LucideIcon } from "lucide-react"
 
@@ -342,21 +343,43 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Closing */}
+      {/* Closing, with the maker */}
       <section className="mx-auto max-w-6xl px-6 py-20 sm:py-28">
-        <div className={`${panel} px-6 py-14 text-center sm:px-12`}>
-          <h2 className="text-[36px] leading-[1.1] font-semibold tracking-[-0.025em] text-balance sm:text-[48px]">
-            Make every vector <span className="font-instrument font-normal text-ember italic">count.</span>
-          </h2>
-          <p className="mx-auto mt-4 max-w-[48ch] text-[17px] text-white/60">
-            Install it, run the demo, then point it at your own index.
-          </p>
-          <div className="mx-auto mt-8 max-w-md">
-            <CopyCommand command="pip install smolvec" />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className={`${panel} flex flex-col items-center justify-center px-6 py-14 text-center sm:px-12`}>
+            <h2 className="text-[36px] leading-[1.1] font-semibold tracking-[-0.025em] text-balance sm:text-[48px]">
+              Make every vector <span className="font-instrument font-normal text-ember italic">count.</span>
+            </h2>
+            <p className="mx-auto mt-4 max-w-[48ch] text-[17px] text-white/60">
+              Install it, run the demo, then point it at your own index.
+            </p>
+            <div className="mx-auto mt-8 w-full max-w-md">
+              <CopyCommand command="pip install smolvec" />
+            </div>
+            <Link href="/docs" className="mt-6 inline-flex items-center gap-1.5 text-[15px] text-white/80 hover:text-white">
+              Read the docs <ArrowRight className="size-4" aria-hidden />
+            </Link>
           </div>
-          <Link href="/docs" className="mt-6 inline-flex items-center gap-1.5 text-[15px] text-white/80 hover:text-white">
-            Read the docs <ArrowRight className="size-4" aria-hidden />
-          </Link>
+
+          <figure className={`${panel} flex flex-col overflow-hidden p-2`}>
+            <div className="relative aspect-square overflow-hidden rounded-[12px] bg-black">
+              <Image src="/vedant.png" alt="Vedant Pandhare" fill unoptimized sizes="(max-width: 1024px) 100vw, 300px" className="object-cover" />
+            </div>
+            <figcaption className="flex flex-1 flex-col gap-4 px-3 pt-4 pb-3">
+              <div>
+                <p className="text-[12px] font-medium tracking-[0.08em] text-white/40 uppercase">Built by</p>
+                <p className="mt-1 text-[18px] font-semibold tracking-[-0.01em]">Vedant Pandhare</p>
+              </div>
+              <a
+                href="https://vedant.sparkstudio.co.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-auto inline-flex items-center justify-center gap-1.5 rounded-full bg-ember px-4 py-2.5 text-[15px] font-medium text-canvas transition-[filter,scale] duration-150 hover:brightness-110 active:scale-[0.97]"
+              >
+                View my portfolio <ArrowUpRight className="size-4" aria-hidden />
+              </a>
+            </figcaption>
+          </figure>
         </div>
       </section>
 

@@ -89,6 +89,23 @@ const STEPS: Step[] = [
       { text: "Fix lists", x: "80%", y: "88%" },
     ],
   },
+  {
+    name: "Diff",
+    title: "Catch it when it gets worse",
+    body: "After you re-index, compare the new snapshot with the old one. With --gate it exits 1 when a limit is crossed, so CI can stop the merge.",
+    command: "smolvec diff before after --gate",
+    lines: [
+      { at: 1.0, text: "chunks           800 matched by id", tone: "dim" },
+      { at: 1.8, text: "vectors changed   20" },
+      { at: 2.6, text: "new broken        20" },
+      { at: 3.6, text: "gate  max_new_broken = 0  → failed" },
+      { at: 4.4, text: "exit 1  # the CI job stops here", tone: "accent" },
+    ],
+    tags: [
+      { text: "Before", x: "26%", y: "84%" },
+      { text: "After re-indexing", x: "74%", y: "84%" },
+    ],
+  },
 ]
 
 /** Pieces flagged by the check, in the order the output lines name them; all on visible faces. */
@@ -134,6 +151,16 @@ function scene(step: number, L: number, cam: Camera): Box[] {
     const shrink = 1 - 0.37 * ramp(L, 1.8, 3.2)
     return cubelets(0.5, [0, 0, 0], 0.95).map((b) => ({ ...b, h: b.h * shrink, accent: L > 3.2 && same(b.i, [1, 1, 1]) }))
   }
+  if (step === 4) {
+    const size = 0.62
+    const before = cubelets(0, [-2.1, 0, 0], size)
+    const after = cubelets(0, [2.1, 0, 0], size).map((b) => {
+      const k = BROKEN.findIndex((v) => same(v, b.i))
+      const on = k >= 0 && L >= 1.8 + k * 0.2
+      return { ...b, accent: on, dim: on ? 1 : 0.9 }
+    })
+    return [...before, ...after]
+  }
   // Fix files: the flagged pieces stay where they are; copies of their ids gather in a list.
   const base = cubelets(0.5, [-0.9, 0, 0], 0.85).map((b) => {
     const on = flagGroup(b.i) >= 0
@@ -153,6 +180,8 @@ function scene(step: number, L: number, cam: Camera): Box[] {
   return [...base, ...list.filter((_, k) => L > 1.0 + k * 0.25)]
 }
 const FLAG_TIMES = [1.6, 2.4, 3.2, 4.0, 4.8]
+/** The pieces that turn up broken in the new snapshot, all on visible faces. */
+const BROKEN: Vec[] = [[1, 1, 1], [0, 1, 1], [1, 0, 1], [-1, 1, 1]]
 
 export function CommandSimulation() {
   const reduceMotion = useReducedMotion()
@@ -180,6 +209,14 @@ export function CommandSimulation() {
     return () => io.disconnect()
   }, [])
   const running = onScreen && !paused
+
+  // On narrow screens the step pills scroll sideways: keep the current one in view.
+  const pillsRef = React.useRef<HTMLOListElement>(null)
+  React.useEffect(() => {
+    const ol = pillsRef.current
+    const li = ol?.children[step] as HTMLElement | undefined
+    if (ol && li) ol.scrollTo({ left: Math.max(0, li.offsetLeft - ol.offsetLeft - 8), behavior: "smooth" })
+  }, [step])
 
   React.useEffect(() => {
     if (!running) {
@@ -231,13 +268,13 @@ export function CommandSimulation() {
       <div className="relative grid gap-8 overflow-hidden rounded-[28px] bg-inset p-5 sm:p-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
         <div className="flex min-w-0 flex-col">
           <div className="flex items-center justify-between gap-3">
-            <ol className="flex flex-wrap gap-2" aria-label="Steps">
+            <ol ref={pillsRef} className="relative -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]" aria-label="Steps">
               {STEPS.map((s, k) => (
                 <li
                   key={s.name}
                   aria-current={k === step ? "step" : undefined}
                   className={cn(
-                    "flex items-center gap-2 rounded-full px-3 py-1 text-[13px] font-medium transition-[background-color,color] duration-300",
+                    "flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-[12.5px] font-medium transition-[background-color,color] duration-300",
                     k === step ? "bg-ember/15 text-[#f6c9b3]" : k < step ? "bg-white/[0.06] text-white/55" : "bg-white/[0.03] text-white/35",
                   )}
                 >
@@ -308,7 +345,7 @@ export function CommandSimulation() {
           </div>
           <p className="mt-3 text-[12px] leading-relaxed text-white/35">
             Shortened output. Check numbers from the demo index (5,183 SciFact abstracts, bge-small); Shrink
-            numbers from SciFact with nomic-embed-text.
+            numbers from SciFact with nomic-embed-text; Diff numbers from the CI test pair (800 chunks, 20 vectors zeroed).
           </p>
         </div>
 
