@@ -1,0 +1,89 @@
+name: SmolVec index gate
+description: Compare two SmolVec snapshots of a vector index and fail the job if quality dropped. Read-only.
+author: Vedant Pandhare
+branding:
+  icon: activity
+  color: green
+
+inputs:
+  snapshot-a:
+    description: Snapshot before the change (name under `root`, or a path).
+    required: true
+  snapshot-b:
+    description: Snapshot after the change (name under `root`, or a path).
+    required: true
+  config:
+    description: smolvec.toml with the [gate] limits. Defaults apply if the file is missing.
+    default: smolvec.toml
+  root:
+    description: Folder holding the snapshots.
+    default: .smolvec/snapshots
+  strict:
+    description: "'true' makes limits that can't be measured fail too."
+    default: "false"
+  comment:
+    description: "'true' posts the summary as a pull request comment (needs `pull-requests: write`)."
+    default: "false"
+  fail-on-gate:
+    description: "'false' reports only and never fails the job."
+    default: "true"
+  smolvec:
+    description: Package to run, for uvx --from (e.g. smolvec==0.1.0).
+    default: smolvec
+  python-version:
+    description: Python for uvx.
+    default: "3.12"
+
+outputs:
+  exit-code:
+    description: "smolvec diff exit code: 0 passed, 1 gate failed, 2 config error, 3 source error."
+    value: ${{ steps.diff.outputs.exit-code }}
+  markdown:
+    description: Path of the markdown summary.
+    value: ${{ steps.diff.outputs.markdown }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - id: diff
+      shell: bash
+      env:
+        SMOLVEC_PKG: ${{ inputs.smolvec }}
+        SNAP_A: ${{ inputs.snapshot-a }}
+        SNAP_B: ${{ inputs.snapshot-b }}
+        CONFIG: ${{ inputs.config }}
+        ROOT: ${{ inputs.root }}
+        STRICT: ${{ inputs.strict }}
+      run: |
+        md="$RUNNER_TEMP/smolvec-diff.md"
+        args=(diff "$SNAP_A" "$SNAP_B" --gate --config "$CONFIG" --root "$ROOT" --markdown "$md" --yes)
+        if [ "$STRICT" = "true" ]; then args+=(--strict); fi
+        set +e
+        uvx --from "$SMOLVEC_PKG" smolvec "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "markdown=$md" >> "$GITHUB_OUTPUT"
+        if [ -f "$md" ]; then cat "$md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+    - if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+        MD: ${{ steps.diff.outputs.markdown }}
+      run: |
+        if [ -f "$MD" ]; then gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$MD"; fi
+
+    - shell: bash
+      env:
+        CODE: ${{ steps.diff.outputs.exit-code }}
+        FAIL: ${{ inputs.fail-on-gate }}
+      run: |
+        if [ "$CODE" = "0" ]; then echo "SmolVec gate passed."; exit 0; fi
+        if [ "$CODE" = "1" ] && [ "$FAIL" = "false" ]; then echo "SmolVec gate failed (report only)."; exit 0; fi
+        echo "SmolVec diff exited with $CODE."; exit "$CODE"

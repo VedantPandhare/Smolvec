@@ -40,3 +40,31 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv run --locked pytest
+
+  action:
+    # The GitHub Action in action/, run against the local checkout (nothing on PyPI is used).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run --locked python scripts/action_fixture.py .smolvec/snapshots
+      - id: same
+        uses: ./action
+        with:
+          snapshot-a: a
+          snapshot-b: b-same
+          smolvec: .
+      - id: broken
+        uses: ./action
+        continue-on-error: true
+        with:
+          snapshot-a: a
+          snapshot-b: b-broken
+          smolvec: .
+      - name: The gate passed on the same index and failed on the broken one
+        env:
+          SAME: ${{ steps.same.outputs.exit-code }}
+          BROKEN: ${{ steps.broken.outputs.exit-code }}
+        run: |
+          echo "same=$SAME broken=$BROKEN"
+          test "$SAME" = "0" && test "$BROKEN" = "1"
