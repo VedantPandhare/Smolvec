@@ -155,7 +155,7 @@ export default function Home() {
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1 text-[13px] text-white/70 shadow-[0_0_0_1px_rgba(255,255,255,0.1)]">
             <span aria-hidden className="size-1.5 rounded-full bg-ember" />
-            v0.1.0 · open source · Apache-2.0
+            v0.1.1 · open source · Apache-2.0
           </p>
           <h1 className="mt-6 text-[48px] leading-[1.02] font-semibold tracking-[-0.03em] text-balance sm:text-[68px]">
             Make every vector <span className="font-instrument font-normal text-ember italic">count.</span>

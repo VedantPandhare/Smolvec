@@ -28,7 +28,7 @@ inputs:
     description: "'false' reports only and never fails the job."
     default: "true"
   smolvec:
-    description: Package to run, for uvx --from (e.g. smolvec==0.1.0).
+    description: Package to run, for uvx --from (e.g. smolvec==0.1.1).
     default: smolvec
   python-version:
     description: Python for uvx.

@@ -2,6 +2,14 @@
 
 All notable changes to SmolVec. Versions follow [semantic versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-24
+
+The first version on PyPI. The checks and their results are the same as in 0.1.0.
+
+- Every option of `smolvec snapshot` and `smolvec diff` now has help text.
+- New README, with links and images that also work on the PyPI page.
+- The source archive contains only the package, not the tests, docs or scripts.
+
 ## [0.1.0] - 2026-12-10
 
 The first release. SmolVec is a read-only checkup for RAG vector databases. It never writes to

@@ -75,7 +75,7 @@ smolvec check --open            # report.html, report.json and fix lists`,
     sub: "fail the build when it got worse",
     icon: GitPullRequest,
     file: ".github/workflows/index.yml",
-    code: `- uses: VedantPandhare/Smolvec/action@v0.1.0
+    code: `- uses: VedantPandhare/Smolvec/action@v0.1.1
   with:
     snapshot-a: before
     snapshot-b: after

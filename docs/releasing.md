@@ -39,7 +39,7 @@ One-time setup (done 2026-12-10):
 A pending publisher does not reserve the name, so `smolvec` 0.0.1 was uploaded early to hold
 it. It is built from `placeholder/`, contains none of SmolVec's code, and only prints "coming
 soon". The tag `v0.0.1` builds it instead of the real package (no tests, no GitHub release);
-**Run workflow** from that tag uploads it. On launch day 0.1.0 becomes the latest version and
+**Run workflow** from that tag uploads it. On launch day 0.1.1 becomes the latest version and
 `pip install smolvec` picks it up. Never reuse `v0.0.1` for anything else.
 
 ## Launch day (first public release)
@@ -48,16 +48,16 @@ soon". The tag `v0.0.1` builds it instead of the real package (no tests, no GitH
    - `smolvec demo --from-file D:\Smolvec\.smolvec\demo-build\smolvec-demo-scifact-v1.zip`
    - a snapshot and a check of one real index
 2. Make the repo public: Settings → General → Danger Zone → Change visibility.
-3. Publish `v0.1.0` to PyPI as described above. Then check https://pypi.org/project/smolvec/.
+3. Publish `v0.1.1` to PyPI as described above. Then check https://pypi.org/project/smolvec/.
 4. Switch the plugin to PyPI. In `plugin/.mcp.json`, replace
-   `smolvec[mcp,chroma,qdrant,pgvector,pinecone] @ git+https://github.com/VedantPandhare/Smolvec@v0.1.0`
-   with `smolvec[mcp,chroma,qdrant,pgvector,pinecone]==0.1.0`. Commit and push.
+   `smolvec[mcp,chroma,qdrant,pgvector,pinecone] @ git+https://github.com/VedantPandhare/Smolvec@v0.1.1`
+   with `smolvec[mcp,chroma,qdrant,pgvector,pinecone]==0.1.1`. Commit and push.
 5. On a clean machine or a fresh virtual environment:
    - `pip install smolvec` and `smolvec --version`;
    - `smolvec demo`: the download works and its checksum passes;
    - in Claude Code, `/plugin marketplace add VedantPandhare/Smolvec`,
      `/plugin install smolvec@smolvec`, then one checkup;
-   - the Action in a test repo: `uses: VedantPandhare/Smolvec/action@v0.1.0`.
+   - the Action in a test repo: `uses: VedantPandhare/Smolvec/action@v0.1.1`.
 6. Website: in Vercel set `SITE_PUBLIC=1` and redeploy, so search engines may index it (setup in
    `website/README.md`).
 7. Optional: list the MCP server in MCP directories, and submit the plugin to Anthropic's

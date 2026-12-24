@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "smolvec[mcp,chroma,qdrant,pgvector,pinecone] @ git+https://github.com/VedantPandhare/Smolvec@v0.1.0",
+        "smolvec[mcp,chroma,qdrant,pgvector,pinecone] @ git+https://github.com/VedantPandhare/Smolvec@v0.1.1",
         "smolvec",
         "mcp"
       ]

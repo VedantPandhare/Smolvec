@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
       # ... your steps that produce .smolvec/snapshots/before and .smolvec/snapshots/after,
       # e.g. `uvx smolvec snapshot --name after` against a staging index
-      - uses: VedantPandhare/Smolvec/action@v0.1.0
+      - uses: VedantPandhare/Smolvec/action@v0.1.1
         with:
           snapshot-a: before
           snapshot-b: after
@@ -33,7 +33,7 @@ jobs:
 | `strict` | `false` | Limits that can't be measured fail too (by default they pass and show "not measured") |
 | `comment` | `false` | Post the summary as a PR comment |
 | `fail-on-gate` | `true` | `false` reports only and never fails the job |
-| `smolvec` | `smolvec` | Package to run (e.g. `smolvec==0.1.0` to pin) |
+| `smolvec` | `smolvec` | Package to run (e.g. `smolvec==0.1.1` to pin) |
 | `python-version` | `3.12` | Python used by uvx |
 
 Outputs:

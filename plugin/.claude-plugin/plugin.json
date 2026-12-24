@@ -1,7 +1,7 @@
 {
   "name": "smolvec",
   "displayName": "SmolVec",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read-only checkup for RAG vector databases: broken, duplicate, stale and unreachable chunks, hubs, mixed models, and how far the index can be compressed. Never writes to your database.",
   "author": {
     "name": "Vedant Pandhare",

@@ -442,7 +442,7 @@ smolvec diff <old> <new> --gate --markdown pr.md   # what changed; exit 1 if wor
           </Section>
 
           <Section id="action" title="GitHub Action">
-            <Code>{`- uses: VedantPandhare/Smolvec/action@v0.1.0
+            <Code>{`- uses: VedantPandhare/Smolvec/action@v0.1.1
   with:
     snapshot-a: before
     snapshot-b: after

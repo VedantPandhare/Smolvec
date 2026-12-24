@@ -6,7 +6,7 @@
   <a href="https://github.com/VedantPandhare/Smolvec/actions/workflows/ci.yml"><img src="https://github.com/VedantPandhare/Smolvec/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-e8794a?labelColor=1a1918" alt="Python 3.10+">
   <a href="https://github.com/VedantPandhare/Smolvec/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-e8794a?labelColor=1a1918" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/version-0.1.0-e8794a?labelColor=1a1918" alt="Version 0.1.0">
+  <img src="https://img.shields.io/badge/version-0.1.1-e8794a?labelColor=1a1918" alt="Version 0.1.1">
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 
 On SciFact, Shrink found that **int8 makes the index 4× smaller while keeping 100% of each query's top-10 results**, for both models tested ([benchmarks](https://github.com/VedantPandhare/Smolvec/blob/main/docs/benchmarks.md)).
 
-> **Status:** 0.1.0. Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate and GitHub Action, the HTML report, the MCP server and the Claude Code plugin all work. See [SPEC.md](https://github.com/VedantPandhare/Smolvec/blob/main/SPEC.md) for the design and [CHANGELOG.md](https://github.com/VedantPandhare/Smolvec/blob/main/CHANGELOG.md) for what's in each version.
+> **Status:** 0.1.1. Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate and GitHub Action, the HTML report, the MCP server and the Claude Code plugin all work. See [SPEC.md](https://github.com/VedantPandhare/Smolvec/blob/main/SPEC.md) for the design and [CHANGELOG.md](https://github.com/VedantPandhare/Smolvec/blob/main/CHANGELOG.md) for what's in each version.
 
 ## Quickstart
 
@@ -167,7 +167,7 @@ For other MCP clients, run `smolvec mcp` over stdio (`pip install "smolvec[mcp]"
 Take a snapshot before and after re-indexing, then let the GitHub Action compare them against the `[gate]` limits in `smolvec.toml`. It writes a summary to the job page and, optionally, a PR comment.
 
 ```yaml
-- uses: VedantPandhare/Smolvec/action@v0.1.0
+- uses: VedantPandhare/Smolvec/action@v0.1.1
   with:
     snapshot-a: before
     snapshot-b: after
