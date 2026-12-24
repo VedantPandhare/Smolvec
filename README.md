@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="SmolVec: a read-only checkup for the vector database behind your RAG" width="100%">
+  <img src="https://raw.githubusercontent.com/VedantPandhare/Smolvec/main/docs/images/banner.svg" alt="SmolVec: a read-only checkup for the vector database behind your RAG" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/VedantPandhare/Smolvec/actions/workflows/ci.yml"><img src="https://github.com/VedantPandhare/Smolvec/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-e8794a?labelColor=1a1918" alt="Python 3.10+">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-e8794a?labelColor=1a1918" alt="License: Apache-2.0"></a>
+  <a href="https://github.com/VedantPandhare/Smolvec/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-e8794a?labelColor=1a1918" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/version-0.1.0-e8794a?labelColor=1a1918" alt="Version 0.1.0">
 </p>
 
@@ -15,7 +15,7 @@
   <a href="#what-it-checks">Checks</a> ·
   <a href="#in-claude-code-and-other-mcp-clients">MCP</a> ·
   <a href="#in-ci-fail-a-pull-request-when-the-index-got-worse">CI</a> ·
-  <a href="docs/benchmarks.md">Benchmarks</a>
+  <a href="https://github.com/VedantPandhare/Smolvec/blob/main/docs/benchmarks.md">Benchmarks</a>
 </p>
 
 ---
@@ -27,9 +27,9 @@
 - **Runs on a laptop.** About 40 s for 200k × 768 chunks, 3.5 min for 1M × 768, on CPU.
 - **Works where you work.** CLI, offline HTML report, GitHub Action, MCP server and Claude Code plugin.
 
-On SciFact, Shrink found that **int8 makes the index 4× smaller while keeping 100% of each query's top-10 results**, for both models tested ([benchmarks](docs/benchmarks.md)).
+On SciFact, Shrink found that **int8 makes the index 4× smaller while keeping 100% of each query's top-10 results**, for both models tested ([benchmarks](https://github.com/VedantPandhare/Smolvec/blob/main/docs/benchmarks.md)).
 
-> **Status:** 0.1.0. Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate and GitHub Action, the HTML report, the MCP server and the Claude Code plugin all work. See [SPEC.md](SPEC.md) for the design and [CHANGELOG.md](CHANGELOG.md) for what's in each version.
+> **Status:** 0.1.0. Snapshots, the vector-only checks, Shrink, the own-question test, staleness, snapshot diff with a CI gate and GitHub Action, the HTML report, the MCP server and the Claude Code plugin all work. See [SPEC.md](https://github.com/VedantPandhare/Smolvec/blob/main/SPEC.md) for the design and [CHANGELOG.md](https://github.com/VedantPandhare/Smolvec/blob/main/CHANGELOG.md) for what's in each version.
 
 ## Quickstart
 
@@ -40,16 +40,16 @@ pip install smolvec        # or run without installing: uvx smolvec demo
 smolvec demo
 ```
 
-`smolvec demo` downloads a ready-made index (10 MB, checksum verified), checks it and opens the report. The index is SciFact (5,183 scientific abstracts, CC BY-NC 2.0), embedded with `BAAI/bge-small-en-v1.5`, with problems planted on purpose: duplicate copies, broken vectors, a block from a "second model", and a source manifest with removed, changed and new files. On a laptop CPU, a fresh install plus the demo takes under a minute. [What is planted](docs/demo-data.md).
+`smolvec demo` downloads a ready-made index (10 MB, checksum verified), checks it and opens the report. The index is SciFact (5,183 scientific abstracts, CC BY-NC 2.0), embedded with `BAAI/bge-small-en-v1.5`, with problems planted on purpose: duplicate copies, broken vectors, a block from a "second model", and a source manifest with removed, changed and new files. On a laptop CPU, a fresh install plus the demo takes under a minute. [What is planted](https://github.com/VedantPandhare/Smolvec/blob/main/docs/demo-data.md).
 
 Offline? Download the zip from the [`demo-data-v1` release](https://github.com/VedantPandhare/Smolvec/releases/tag/demo-data-v1) and run `smolvec demo --from-file smolvec-demo-scifact-v1.zip`.
 
-![Summary: one card per check with its status and key number](docs/images/report-summary.png)
+![Summary: one card per check with its status and key number](https://raw.githubusercontent.com/VedantPandhare/Smolvec/main/docs/images/report-summary.png)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/report-findings.png" alt="Duplicates tab: near-duplicate groups with cosine, keeper and fix"></td>
-    <td width="50%"><img src="docs/images/report-shrink.png" alt="Shrink tab: memory against overlap@10 for 30 settings"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/VedantPandhare/Smolvec/main/docs/images/report-findings.png" alt="Duplicates tab: near-duplicate groups with cosine, keeper and fix"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/VedantPandhare/Smolvec/main/docs/images/report-shrink.png" alt="Shrink tab: memory against overlap@10 for 30 settings"></td>
   </tr>
   <tr>
     <td>Each check has a tab with its findings: the evidence, a confidence level, the fix, the chunk ids and a preview of their text.</td>
@@ -86,7 +86,7 @@ smolvec diff <old> <new> --gate    # what changed; exit 1 if results got worse
 | File | What it is |
 |---|---|
 | `report.html` | One offline file with no scripts and no network access. |
-| `report.json` | The same content, versioned ([schema v1](src/smolvec/report/schema_v1.json)), for CI and tools. |
+| `report.json` | The same content, versioned ([schema v1](https://github.com/VedantPandhare/Smolvec/blob/main/src/smolvec/report/schema_v1.json)), for CI and tools. |
 | `fixes/delete_ids.txt` | Orphan chunks, and the extra copies of chunks with identical text. |
 | `fixes/reembed_ids.txt` | Broken vectors and stale chunks. |
 | `fixes/` configs | Compression settings for Qdrant, pgvector, FAISS or Pinecone. |
@@ -111,7 +111,7 @@ Only high-confidence findings go into the fix lists. Near-duplicates and hubs st
 
 <br>
 
-Shrink tries fewer dimensions × float32 / float16 / int8 / binary × rescoring, and measures how many of each query's exact top-10 results every setting keeps. It recommends the cheapest setting that keeps 95% (`--target-overlap`), and writes config files for Qdrant, pgvector, FAISS or Pinecone to `.smolvec/reports/<snapshot>/fixes/`. You review and apply them; SmolVec never changes your database. Its numbers match FAISS within 0.005 for float16 and int8 ([benchmarks](docs/benchmarks.md)).
+Shrink tries fewer dimensions × float32 / float16 / int8 / binary × rescoring, and measures how many of each query's exact top-10 results every setting keeps. It recommends the cheapest setting that keeps 95% (`--target-overlap`), and writes config files for Qdrant, pgvector, FAISS or Pinecone to `.smolvec/reports/<snapshot>/fixes/`. You review and apply them; SmolVec never changes your database. Its numbers match FAISS within 0.005 for float16 and int8 ([benchmarks](https://github.com/VedantPandhare/Smolvec/blob/main/docs/benchmarks.md)).
 
 </details>
 
@@ -160,7 +160,7 @@ Shows added, removed and changed chunks (matched by id, or by text after re-chun
 
 Then ask "check my Chroma collection docs". The plugin runs the SmolVec MCP server and adds the `/index-checkup` and `/shrink` skills. Costly steps return an estimate first, and the assistant asks you before it confirms them. No tool writes to your database. Remote models stay off unless you set `[questions] allow_remote = true` yourself.
 
-For other MCP clients, run `smolvec mcp` over stdio (`pip install "smolvec[mcp]"`). Tools and rules: [docs/mcp.md](docs/mcp.md).
+For other MCP clients, run `smolvec mcp` over stdio (`pip install "smolvec[mcp]"`). Tools and rules: [docs/mcp.md](https://github.com/VedantPandhare/Smolvec/blob/main/docs/mcp.md).
 
 ## In CI: fail a pull request when the index got worse
 
@@ -174,7 +174,7 @@ Take a snapshot before and after re-indexing, then let the GitHub Action compare
     comment: "true"        # needs permissions: pull-requests: write
 ```
 
-Inputs, outputs and limits: [action/README.md](action/README.md).
+Inputs, outputs and limits: [action/README.md](https://github.com/VedantPandhare/Smolvec/blob/main/action/README.md).
 
 ## Development
 
@@ -187,4 +187,4 @@ uv run ruff format --check
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0. See [LICENSE](https://github.com/VedantPandhare/Smolvec/blob/main/LICENSE) and [NOTICE](https://github.com/VedantPandhare/Smolvec/blob/main/NOTICE).
