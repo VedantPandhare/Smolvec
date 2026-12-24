@@ -8,8 +8,9 @@
    - `plugin/.claude-plugin/plugin.json`
    - the first `## [X.Y.Z]` heading in `CHANGELOG.md`, which is also where the notes go
 
-   Then update the version in `plugin/.mcp.json` (`@vX.Y.Z` before the first PyPI upload,
-   `==X.Y.Z` after it) and run `uv lock`.
+   Then update the version in `plugin/.mcp.json` and `docs/mcp.md` (`==X.Y.Z`), run `uv lock`
+   and `uv run python scripts/export_cli_docs.py`, and update the `action@vX.Y.Z` examples.
+   The plugin on `main` can't install X.Y.Z until it is on PyPI, so publish soon after pushing.
 2. Commit, push `main`, and wait for CI to pass.
 3. `git tag vX.Y.Z && git push origin vX.Y.Z`. The **Release** workflow:
    - checks that the tag matches the package version;
@@ -43,6 +44,8 @@ soon". The tag `v0.0.1` builds it instead of the real package (no tests, no GitH
 `pip install smolvec` picks it up. Never reuse `v0.0.1` for anything else.
 
 ## Launch day (first public release)
+
+Done 2026-12-24 with 0.1.1: steps 2 to 4, and the install, demo and MCP server checks in step 5.
 
 1. Test by hand while the repo is still private:
    - `smolvec demo --from-file D:\Smolvec\.smolvec\demo-build\smolvec-demo-scifact-v1.zip`

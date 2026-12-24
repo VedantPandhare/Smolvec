@@ -28,9 +28,7 @@ Environment variables (Project → Settings → Environment Variables):
 
 Neither is a secret. After changing one, redeploy.
 
-Until launch, the site is reachable by anyone with its URL, even with indexing off. Its GitHub links
-return 404 while the repo is private, and `pip install smolvec` gets the 0.0.1 placeholder. For a
-private preview, turn on **Settings → Deployment Protection → Vercel Authentication** for all
+The site is reachable by anyone with its URL, even with indexing off. For a private preview, turn on **Settings → Deployment Protection → Vercel Authentication** for all
 deployments (on the Hobby plan this covers preview URLs; check the plan for production).
 
 The pages are static (no server code). `app/opengraph-image.tsx` builds the share card,

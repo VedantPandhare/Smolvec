@@ -10,10 +10,10 @@ skills:
 /plugin install smolvec@smolvec
 ```
 
-The plugin starts the server with `uvx`. Until the PyPI release it installs from GitHub:
+The plugin starts the server with `uvx`, from PyPI:
 
 ```text
-uvx --from "smolvec[mcp,chroma,qdrant,pgvector,pinecone] @ git+https://github.com/VedantPandhare/Smolvec" smolvec mcp
+uvx --from "smolvec[mcp,chroma,qdrant,pgvector,pinecone]==0.1.1" smolvec mcp
 ```
 
 The first start downloads about 300 MB, all database adapters included. uv caches it after

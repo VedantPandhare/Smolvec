@@ -6,7 +6,7 @@
   <a href="https://github.com/VedantPandhare/Smolvec/actions/workflows/ci.yml"><img src="https://github.com/VedantPandhare/Smolvec/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-e8794a?labelColor=1a1918" alt="Python 3.10+">
   <a href="https://github.com/VedantPandhare/Smolvec/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-e8794a?labelColor=1a1918" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/version-0.1.1-e8794a?labelColor=1a1918" alt="Version 0.1.1">
+  <a href="https://pypi.org/project/smolvec/"><img src="https://img.shields.io/pypi/v/smolvec?color=e8794a&labelColor=1a1918" alt="PyPI version"></a>
 </p>
 
 <p align="center">
